@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import prawcore
 import pytest
 import requests
+from defusedxml import EntitiesForbidden
 
 import bot.controller as controller
 import bot.helpers.list_validation_methods as lvm
@@ -274,6 +275,19 @@ def page_answering(status, url="https://www.cracked.com/funny-articles.html"):
 def test_a_page_is_read_when_it_loads(monkeypatch):
     monkeypatch.setattr(lvm._session, "get", lambda link, timeout: page_answering(200))
     assert lvm.soup_session("https://www.cracked.com/funny-articles.html").find("article") is not None
+
+
+def test_a_feed_is_read_as_xml_with_each_items_link(monkeypatch):
+    monkeypatch.setattr(lvm, "page", lambda link: b'\n<?xml version="1.0" encoding="UTF-8"?>'
+                                                  b"<rss><channel><item><title>3 Owls</title>"
+                                                  b"<link>https://www.buzzfeed.com/a/owls</link></item></channel></rss>")
+    assert lvm.feed_session("https://www.buzzfeed.com/ca/index.xml").findtext("channel/item/link") == "https://www.buzzfeed.com/a/owls"
+
+
+def test_a_feed_declaring_entities_is_refused(monkeypatch):
+    monkeypatch.setattr(lvm, "page", lambda link: b'<!DOCTYPE rss [<!ENTITY owl "owl">]><rss>&owl;</rss>')
+    with pytest.raises(EntitiesForbidden):
+        lvm.feed_session("https://www.buzzfeed.com/ca/index.xml")
 
 
 def test_pages_are_asked_for_as_a_browser_asks_for_them():

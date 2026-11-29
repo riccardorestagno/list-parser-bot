@@ -15,7 +15,7 @@ Each **sweep** goes through the sites in turn, starting with the one posted from
 recently (the flairs of the subreddit's latest posts say which), and stops at the first
 that has a list article not posted yet. It reads the subreddit's latest 100 posts once, at
 the start, and never opens an article one of them already links to. Which sites are read,
-their archive pages and the words that keep an article out are in `server/bot/config.py`.
+their archive pages (BuzzFeed's RSS feed) and the words that keep an article out are in `server/bot/config.py`.
 
 The API sweeps on a **schedule** (`server/services/scheduler.py`): a thread in the API's
 process starts one every `LISTBOT_SWEEP_MINUTES` (90), timed from the start of the last
@@ -25,7 +25,8 @@ database (`runs.db`), which the page reads; the latest 500 are kept.
 
 Each site is searched on its own, so one that fails doesn't stop the others:
 
-  - **A site couldn't be reached** (a 429 or 5xx, a connection error or a timeout): it's
+  - **A site couldn't be reached** (a 429 or 5xx, a 406 from a firewall turning
+    the bot away for a while, a connection error or a timeout): it's
     noted against that site, and the next sweep tries it again.
   - **A site is failing** (an error page such as 403 or 404, an archive page with no
     articles on it because its HTML changed, or a parser error): it's noted with its
@@ -104,7 +105,7 @@ git config core.hooksPath .githooks
     (`web.zip`). Then it asks the tools dashboard to deploy the site, which puts
     that build in place. A release from `develop` raises the minor number, a
     `hotfix/` the patch, and a pull request labelled `release:major` the major.
-  - **Dependabot** opens weekly update pull requests into `develop`.
+  - **Dependabot** opens weekly update pull requests into `develop`, for versions at least 5 days old (14 for a major).
 
 ## Sign-in
 
@@ -158,6 +159,15 @@ Until then, every request is refused, or every sweep fails.
 
 The API runs on the tools dashboard's App Service plan, `tools-prod-plan`, which every tool
 shares; this repository has no plan of its own.
+
+**Release one app at a time.** A deploy restarts its API, and on the shared B1 plan a restart is
+heavy: when several apps deploy together, each API takes minutes to start, Azure gives up after
+230 seconds (`Container did not respond to startup probe`) and starts it again, and the retries
+keep the plan busy for all of them. Merge release pull requests a few minutes apart, each after the
+one before is live. If several deploys fail at once, start the failing APIs one at a time before
+reading any one error as the cause (the tools dashboard's README, *When several deploys fail at
+once*, has the commands): on 26 November 2026 six deploys failed together, with errors that looked
+like a broken build and a broken start, and every API came up once started alone.
 
 **The API must stay on one instance.** Each instance runs its own schedule, so two would both
 post, and its SQLite database sits on `/home`, a network share where two writers lock each other
