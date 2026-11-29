@@ -131,6 +131,7 @@ def test_a_site_that_fails_is_noted_under_the_post_and_the_moderator_hears_once(
     requests.exceptions.ReadTimeout("Read timed out"),
     site_error(503),
     site_error(429),
+    site_error(406, "https://www.buzzfeed.com/ca/index.xml"),  # BuzzFeed's firewall, now and then
 ])
 def test_a_site_out_of_reach_for_a_moment_is_only_noted(no_runs, monkeypatch, messages, error):
     sweeping(monkeypatch, None, failing={"Cracked": error})

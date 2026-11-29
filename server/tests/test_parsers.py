@@ -5,10 +5,10 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from types import ModuleType, SimpleNamespace
+from xml.sax.saxutils import escape
 
 import pytest
 import requests
-from bs4 import BeautifulSoup
 
 import bot.controller as controller
 import bot.helpers.list_validation_methods as lvm
@@ -33,15 +33,35 @@ class Site:
     card: Callable[[str, str], str]  # an article in the archive, from its title and path
     link: Callable[[str], str]  # the address the parser follows for that path
     item: Callable[[int, str], str]  # one point of a list article, from its number and text
+    archive_page: Callable[[str], str] = lambda cards: cards  # the archive around its cards
+
+
+def buzzfeed_item(title: str, path: str) -> str:
+    """An item of BuzzFeed's feed, as the feed writes it (November 2026)."""
+    link = f"https://www.buzzfeed.com{path}"
+    return (f'<item><title>{escape(title)}</title>'
+            f'<description><![CDATA[ <h1>Owls!</h1><p><a href="{link}">View Entire Post &rsaquo;</a></p> ]]></description>'
+            f'<link>{link}</link><pubDate>Sat, 28 Nov 2026 21:31:02 -0500</pubDate>'
+            f'<guid isPermaLink="false">{link}</guid><category>Animals</category>'
+            f'<media:thumbnail url="https://img.buzzfeed.com/owl.jpg?crop=5000:3333;0,0&amp;resize=1250:830"/></item>')
+
+
+def buzzfeed_feed(items: str) -> str:
+    return ('<?xml version="1.0" encoding="UTF-8"?>'
+            '<rss xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" version="2.0">'
+            '<channel><title>BuzzFeed - Latest</title><link>https://www.buzzfeed.com/index</link>'
+            '<atom:link href="https://www.buzzfeed.com/index.xml" rel="self"/>'
+            f'{items}</channel></rss>')
 
 
 SITES = [
     Site("BuzzFeed", buzzfeed, ArticleType.BuzzFeed, config.buzzfeed_article_archive_link,
          config.buzzfeed_max_articles_to_search,
-         card=lambda title, path: f'<article data-buzzblock="story-card"><a href="https://www.buzzfeed.com{path}">{title}</a></article>',
+         card=buzzfeed_item,
          link=lambda path: f"https://www.buzzfeed.com{path}",
          item=lambda number, text: f'<h2><span class="subbuzz__number">{number}.</span>'
-                                   f'<span class="js-subbuzz__title-text">{text}</span></h2>'),
+                                   f'<span class="js-subbuzz__title-text">{text}</span></h2>',
+         archive_page=buzzfeed_feed),
     Site("Cracked", cracked, ArticleType.Cracked, config.cracked_article_archive_link,
          config.cracked_max_articles_to_search,
          card=lambda title, path: f'<article class="content-card"><a href="https://www.cracked.com{path}" title="{title}">{title}</a></article>',
@@ -71,14 +91,14 @@ def web(monkeypatch):
     fetched. Also records the pauses between fetches, and which articles Reddit already has."""
     web = SimpleNamespace(pages={}, fetched=[], paused=[], posted_before=set())
 
-    def soup_session(link):
+    def page(link):
         web.fetched.append(link)
         assert link in web.pages, f"the parser fetched {link}, which the test didn't hand over"
         if isinstance(web.pages[link], Exception):
             raise web.pages[link]  # the page answered with an error
-        return BeautifulSoup(web.pages[link], "html.parser")
+        return web.pages[link].encode()
 
-    monkeypatch.setattr(lvm, "soup_session", soup_session)
+    monkeypatch.setattr(lvm, "page", page)
     monkeypatch.setattr(time, "sleep", web.paused.append)
     return web
 
@@ -97,7 +117,7 @@ def reddit_with(monkeypatch, *posts):
 
 def publish(web, site: Site, articles: dict, items_by_path: dict | None = None) -> None:
     """Puts the archive (path: title, in order) and each list article (path: page HTML) on the web."""
-    web.pages[site.archive] = "".join(site.card(title, path) for path, title in articles.items())
+    web.pages[site.archive] = site.archive_page("".join(site.card(title, path) for path, title in articles.items()))
     for path, html in (items_by_path or {}).items():
         web.pages[site.link(path)] = html
 
@@ -196,6 +216,19 @@ def test_a_countdown_is_found_counting_up(web):
     site = SITES[1]  # Cracked numbers its points itself
     publish(web, site, {"/owls": TITLE}, {"/owls": list_page(site, POINTS[::-1], numbers=[3, 2, 1])})
     assert search(web, site)[1] == LIST
+
+
+def test_buzzfeed_is_read_from_its_feed_with_each_articles_address_as_earlier_posts_have_it(web):
+    site = SITES[0]
+    publish(web, site, {"/beccamonaghan/owls": "21 Owls & Their Secrets"})
+    assert buzzfeed.find_articles() == [Article("21 Owls & Their Secrets", "https://www.buzzfeed.com/beccamonaghan/owls")]
+    assert web.fetched == ["https://www.buzzfeed.com/ca/index.xml"]
+
+
+def test_a_buzzfeed_feed_item_without_a_link_is_passed_over(web):
+    site = SITES[0]
+    web.pages[site.archive] = buzzfeed_feed("<item><title>3 Owls</title></item>" + buzzfeed_item(TITLE, "/owls"))
+    assert buzzfeed.find_articles() == [Article(TITLE, site.link("/owls"))]
 
 
 def test_a_buzzfeed_point_with_a_link_is_found_as_one(web):

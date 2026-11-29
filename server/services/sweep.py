@@ -22,8 +22,9 @@ log = logging.getLogger(__name__)
 
 # Reddit answering with these is having a moment, not saying the bot is broken
 TEMPORARY_STATUSES = {500, 502, 503}
-# The same from a website, or it asking the bot to slow down
-SITE_TEMPORARY_STATUSES = {429, 500, 502, 503, 504}
+# The same from a website, it asking the bot to slow down, or its firewall turning the bot away now and then (406:
+# BuzzFeed's, to some of the addresses Azure shares between its customers). A site that refuses for good is 403
+SITE_TEMPORARY_STATUSES = {406, 429, 500, 502, 503, 504}
 
 # Reddit refuses a private message longer than this: a long traceback is cut in the middle, keeping who failed
 # (its start) and the error (its end)

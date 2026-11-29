@@ -1,6 +1,7 @@
 import re
 import requests
 from bs4 import BeautifulSoup
+from defusedxml.ElementTree import fromstring as parse_xml
 from langdetect import DetectorFactory, detect, lang_detect_exception
 
 from bot.config import reddit_max_post_text_length, title_exclusion_words
@@ -38,13 +39,27 @@ def close_connections():
     _session.close()
 
 
-def soup_session(link):
-    """The page at the link, read by BeautifulSoup. An error page (403, 404, 5xx) raises rather than reading as a
-    page without articles, so a site that blocks the bot or moved its archive shows as failing, not as quiet."""
+def page(link):
+    """The page at the link, as it came. An error page (403, 404, 5xx) raises rather than reading as a page without
+    articles, so a site that blocks the bot or moved its archive shows as failing, not as quiet."""
 
     response = _session.get(link, timeout=60)  # A site that never answers would hold up every sweep after it
     response.raise_for_status()
-    return BeautifulSoup(response.content, 'html.parser')
+    return response.content
+
+
+def soup_session(link):
+    """The page at the link, read by BeautifulSoup."""
+
+    return BeautifulSoup(page(link), 'html.parser')
+
+
+def feed_session(link):
+    """The RSS feed at the link, read as XML. Not by BeautifulSoup: its HTML parser takes <link> for HTML's empty tag
+    and drops each item's address. defusedxml, as the feed is the website's to write: it refuses entity tricks. A
+    blank line before <?xml would stop the parser, so it goes."""
+
+    return parse_xml(page(link).lstrip())
 
 
 def post_previously_made(article_link, recent_posts):
