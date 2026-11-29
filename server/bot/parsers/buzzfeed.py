@@ -1,3 +1,5 @@
+from itertools import islice
+
 import bot.helpers.list_validation_methods as lvm
 from bot.config import buzzfeed_article_archive_link as archive_link
 from bot.config import buzzfeed_max_articles_to_search as max_articles_to_search
@@ -6,15 +8,19 @@ from bot.helpers.post import Article
 
 
 def find_articles():
-    """The latest articles in BuzzFeed's archive, up to its limit."""
+    """The latest articles in BuzzFeed's feed, up to its limit.
 
-    soup = lvm.soup_session(archive_link)
+    The feed, not the /buzz archive page: BuzzFeed's firewall answered the archive page with 406 now and then
+    (November 2026). Its items link to https://www.buzzfeed.com/<author>/<slug>, as the archive's cards did, so the
+    articles posted from the archive are still known as posted."""
+
+    feed = lvm.feed_session(archive_link)
     articles = []
 
-    for card in soup.find_all('article', attrs={'data-buzzblock': 'story-card'}, limit=max_articles_to_search):
-        link = card.find('a', href=True)
+    for item in islice(feed.iterfind('channel/item'), max_articles_to_search):
+        title, link = (item.findtext('title') or '').strip(), (item.findtext('link') or '').strip()
         if link:
-            articles.append(Article(link.text.strip(), link['href']))
+            articles.append(Article(title, link))
 
     return articles
 

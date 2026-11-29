@@ -14,7 +14,8 @@ active_parsers = {
 
 # Archive links
 business_insider_article_archive_link = "http://www.businessinsider.com/latest"
-buzzfeed_article_archive_link = "https://www.buzzfeed.com/buzz"
+# BuzzFeed's is its RSS feed (the Canadian edition's, the one known to answer), read by bot/parsers/buzzfeed.py
+buzzfeed_article_archive_link = "https://www.buzzfeed.com/ca/index.xml"
 cracked_article_archive_link = "https://www.cracked.com/funny-articles.html"
 screen_rant_article_archive_link = "https://screenrant.com/lists/"
 

@@ -15,7 +15,7 @@ Each **sweep** goes through the sites in turn, starting with the one posted from
 recently (the flairs of the subreddit's latest posts say which), and stops at the first
 that has a list article not posted yet. It reads the subreddit's latest 100 posts once, at
 the start, and never opens an article one of them already links to. Which sites are read,
-their archive pages and the words that keep an article out are in `server/bot/config.py`.
+their archive pages (BuzzFeed's RSS feed) and the words that keep an article out are in `server/bot/config.py`.
 
 The API sweeps on a **schedule** (`server/services/scheduler.py`): a thread in the API's
 process starts one every `LISTBOT_SWEEP_MINUTES` (90), timed from the start of the last
@@ -25,7 +25,8 @@ database (`runs.db`), which the page reads; the latest 500 are kept.
 
 Each site is searched on its own, so one that fails doesn't stop the others:
 
-  - **A site couldn't be reached** (a 429 or 5xx, a connection error or a timeout): it's
+  - **A site couldn't be reached** (a 429 or 5xx, a 406 from a firewall turning
+    the bot away for a while, a connection error or a timeout): it's
     noted against that site, and the next sweep tries it again.
   - **A site is failing** (an error page such as 403 or 404, an archive page with no
     articles on it because its HTML changed, or a parser error): it's noted with its
