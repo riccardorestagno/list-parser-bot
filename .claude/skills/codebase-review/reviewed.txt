@@ -1,0 +1,5 @@
+# Hits of sweep.py judged fine, one per line: <path> <check> <scope>@<hash>  <why, in a few words>
+# From the sweep's output: the path (its :line may stay), the check's name above it, then scope@hash. The hash
+# is the code of the function the hit is in (or of its line, outside a function): when that code changes, the hit
+# comes back with the reason given here, to be judged again. A hit that is a real problem doesn't go here: it's a
+# finding, or a decision in SKILL.md's step 4.
