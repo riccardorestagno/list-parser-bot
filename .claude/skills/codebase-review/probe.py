@@ -10,7 +10,9 @@ The server uses `sqlite3` itself, so queries are seen by wrapping `sqlite3.conne
 each call) and tracing each connection; `tests/conftest.py` wraps it again, around this. The plans are asked for
 when the tests end, on a connection of the probe's own: asking inside the trace would run SQL in the middle of the
 test's own statement. It writes its files into REVIEW_PROBE_DIR when the session ends; without that variable it does
-nothing. Nothing it does may fail a request or a test: every step is guarded.
+nothing. Nothing it does may fail a request or a test: every step is guarded. One thing it can't guard: asyncio's debug
+mode, which times the callbacks, also refuses a non-thread-safe call from another thread, so after changing the
+server's threads, check the tests pass with the probe as without it (SKILL.md, *Keeping this skill current*).
 """
 import asyncio.base_events
 import contextvars
@@ -19,6 +21,7 @@ import logging
 import os
 import re
 import sqlite3
+from pathlib import Path
 
 from fastapi import routing as fastapi_routing
 from starlette import routing
@@ -94,7 +97,8 @@ def _plans() -> list[dict]:
     scans = []
     for entry in _selects.values():
         try:
-            conn = _connect(entry["database"])
+            # Read-only: a database the tests deleted isn't made again, empty
+            conn = _connect(Path(entry["database"]).resolve().as_uri() + "?mode=ro", uri=True)
             try:
                 plan = conn.execute("EXPLAIN QUERY PLAN " + entry["sql"]).fetchall()
             finally:

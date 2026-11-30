@@ -43,7 +43,7 @@ FETCH_HOME = "bot/helpers/list_validation_methods.py"  # every page is fetched b
 CONFIG = "bot/config.py"  # the archive links the parsers import
 DB = re.compile(r"(^|\.)(conn|connection|cursor|db)$")  # names a connection goes by
 CONNECT = {"connect", "sqlite3.connect"}  # how a connection is opened (db/session.py)
-POSTS = {"post_to_reddit", "send_error_message"}  # what writes to Reddit
+POSTS = {"post_to_reddit", "submit"}  # what posts to Reddit (messaging the moderator isn't posting)
 SECRET = re.compile(r"(secret|password|token|credential|client_id|public_key|private_key)", re.I)
 RUFF_TARGET = "py315"
 RUFF_RULES = "ASYNC,B023,B905,S113,S608,PLW0603,RUF006,DTZ005"
@@ -251,10 +251,11 @@ def check_function_shapes(m: Module, committers: set[str]) -> list[Hit]:
                           None)
             if commit:
                 hits.append(m.hit(commit.lineno, "get-commits", f"GET route {name} commits: {text(commit)[:60]}"))
-        # Something posting to Reddit where nothing asked it to: the controller posts only with create_post
+        # Something posting to Reddit where nothing asked it to: the controller posts only under `if create_post`
+        gated = {id(n) for g in own_nodes(function) if isinstance(g, (ast.If, ast.IfExp))
+                 and re.search(r"create_post|dry_run", text(g.test)) for n in ast.walk(g)}
         for c in found:
-            if callee(c) in POSTS and m.rel != REDDIT_HOME and not m.rel.startswith("services/") \
-                    and "create_post" not in body:
+            if callee(c) in POSTS and m.rel != REDDIT_HOME and id(c) not in gated:
                 hits.append(m.hit(c.lineno, "unasked-post", f"{text(c.func)}() with no create_post to stop it"))
         # A credential in a log line, an error or a print
         for c in found:
@@ -270,8 +271,8 @@ def check_function_shapes(m: Module, committers: set[str]) -> list[Hit]:
             if m.rel.startswith("bot/") and m.rel != FETCH_HOME and re.match(r"(requests|httpx|urllib\.request)\.",
                                                                               func):
                 hits.append(m.hit(c.lineno, "fetch-bypass", f"{func}() bypasses lvm's session and its headers"))
-            elif method(c) and method(c)[1] in {"get", "post", "request"} and re.search(r"session|requests",
-                                                                                         method(c)[0], re.I) \
+            elif m.rel.startswith("bot/") and method(c) and method(c)[1] in {"get", "post", "request"} \
+                    and re.search(r"session|requests", method(c)[0].split(".")[-1], re.I) \
                     and not re.search(r"raise_for_status|status_code", body):
                 hits.append(m.hit(c.lineno, "fetch-bypass", f"{func}(): the status isn't checked, an error page "
                                                              f"reads as a quiet day"))
@@ -392,7 +393,7 @@ def check_module_state(m: Module, values: dict[str, str]) -> list[Hit]:
                                                                "re.compile", "re.sub", "re.split"} \
                 and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
             pattern = node.args[0].value
-            if re.search(r"\\d\+?\)?\\\.", pattern) and not (pattern.startswith("^") and "MULTILINE" in text(node)) \
+            if re.search(r"\\d\+?\)?\\\.", pattern) and not (pattern.startswith(("^", "(?m)^")) and re.search(r"MULTILINE|re\.M\b|\(\?m\)", text(node))) \
                     and "(?=" not in pattern:
                 hits.append(m.hit(node.lineno, "unanchored-number", f"{pattern!r}: not anchored to a line's start"))
     # A feed read by BeautifulSoup's HTML parser, which drops each item's <link>
@@ -532,7 +533,7 @@ def check_ruff(modules: dict[str, Module]) -> list[Hit] | None:
         return None
     done = subprocess.run([ruff, "check", "--isolated", "--no-cache", "--target-version", RUFF_TARGET, "--select",
                            RUFF_RULES, "--output-format", "json", "--exclude", ",".join(SKIP_DIRS), "."],
-                          cwd=SERVER, capture_output=True, text=True)
+                          cwd=SERVER, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if done.returncode not in (0, 1):  # 1 is "found something"; anything else is ruff failing
         print(f"== ruff failed, skipped: {(done.stderr.strip().splitlines() or ['no output'])[-1][:160]}")
         return []
@@ -558,7 +559,11 @@ def read_reviewed() -> dict[tuple[str, ...], tuple[str, str]]:
     if REVIEWED.exists():
         for line in REVIEWED.read_text(encoding="utf-8").splitlines():
             if line.strip() and not line.startswith("#"):
+                if len(line.split(None, 3)) < 3:
+                    print(f"== reviewed.txt: not <path> <check> <scope>@<hash>, ignored: {line[:100]}")
+                    continue
                 path, kind, where, *why = line.split(None, 3)
+                path, where = re.sub(r":\d+$", "", path), where.rstrip(":")  # as printed: path:line scope@hash:
                 scope, _, code = where.rpartition("@")
                 judged[judged_key(path, kind, scope, code)] = (code, why[0] if why else "")
     return judged
@@ -651,7 +656,8 @@ def tests(python: str | None) -> None:
     command = [py, "-W", "default", "-m", "pytest", "-q", "-p", "probe", "-p", "no:cacheprovider"]
     if has_cov:
         command += [f"--cov={c}" for c in COVERED] + [f"--cov-report=json:{scratch / 'coverage.json'}"]
-    run = subprocess.run(command, cwd=SERVER, env=env, capture_output=True, text=True)
+    run = subprocess.run(command, cwd=SERVER, env=env, capture_output=True, text=True, encoding="utf-8",
+                         errors="replace")
     output = run.stdout + run.stderr
 
     print("== tests")
@@ -671,7 +677,7 @@ def tests(python: str | None) -> None:
                         for w, n in warned.most_common(8)))
 
     probe = scratch / "probe"
-    stalls = sorted((json.loads(line) for f in probe.glob("stall-*.jsonl") for line in f.read_text().splitlines()),
+    stalls = sorted((json.loads(line) for f in probe.glob("stall-*.jsonl") for line in f.read_text(encoding="utf-8").splitlines()),
                     key=lambda s: -s["seconds"])
     print(f"== event loop held over 20 ms: {len(stalls)} times, {sum(s['seconds'] >= 0.2 for s in stalls)} over 200 ms")
     print("\n".join(f"{s['seconds']:.3f} s {s['test']}" for s in stalls[:10]))
@@ -680,7 +686,7 @@ def tests(python: str | None) -> None:
     # a page load pays it on a table that grows; runs holds at most KEEP_RUNS rows (services/runs.py)
     tables = collections.defaultdict(lambda: {"queries": 0, "columns": set(), "routes": set()})
     for f in probe.glob("scan-*.jsonl"):
-        for scan in map(json.loads, f.read_text().splitlines()):
+        for scan in map(json.loads, f.read_text(encoding="utf-8").splitlines()):
             for table in re.findall(r"SCAN (\w+)", scan["plan"]):
                 if table.startswith("sqlite_"):
                     continue
@@ -700,7 +706,7 @@ def tests(python: str | None) -> None:
 
     routes = collections.defaultdict(list)
     for f in probe.glob("routes-*.json"):
-        for route, counts in json.loads(f.read_text()).items():
+        for route, counts in json.loads(f.read_text(encoding="utf-8")).items():
             routes[route] += counts
     # Pages are what a query per row slows down: GET routes
     heavy = sorted(((max(c), min(c), len(c), r) for r, c in routes.items()
@@ -710,8 +716,10 @@ def tests(python: str | None) -> None:
           f"data grows (max, min, requests); {len(heavy) - len(gets)} other routes do too")
     print("\n".join(f"{hi:4} {lo:4} {n:4}  {route}" for hi, lo, n, route in gets[:15]))
 
-    if has_cov:
-        report = json.loads((scratch / "coverage.json").read_text())
+    if has_cov and not (scratch / "coverage.json").exists():
+        print("== coverage: no report (the tests stopped before writing it; see their output above)")
+    elif has_cov:
+        report = json.loads((scratch / "coverage.json").read_text(encoding="utf-8"))
         report["files"] = {Path(k).as_posix(): v for k, v in report["files"].items()}  # `\` on Windows
         print(f"== coverage {report['totals']['percent_covered']:.0f}%, "
               f"{report['totals']['missing_lines']} lines never run; untested lines in posting, the schedule, the "
@@ -725,7 +733,7 @@ def tests(python: str | None) -> None:
 
     quiet = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", **QUIET_ENV, **{DATA_ENV: str(scratch / "data")})
     timed = subprocess.run([py, "-X", "importtime", "-c", "import main"], cwd=SERVER, env=quiet, capture_output=True,
-                           text=True)
+                           text=True, encoding="utf-8", errors="replace")
     own = {p.stem for p in SERVER.iterdir() if p.suffix == ".py" or (p.is_dir() and not p.name.startswith("."))}
     top, total = [], 0.0
     for line in timed.stderr.splitlines():
