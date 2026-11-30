@@ -10,13 +10,14 @@ check's name: it's a candidate to judge, not a finding. One judged fine goes in 
     python .claude/skills/codebase-review/sweep.py clones    blocks of 8+ lines written twice (optional)
 
 Paths are found from this file, so it runs from any folder, in PowerShell as on Linux; a copy of it must sit at the
-same place in the checkout it reviews. The test run's own files (coverage, the probe's records, the server's data
-folder for the import timing) go to a temporary folder, so nothing is left for git to see.
+same place in the checkout it reviews. The test run's own files (coverage, the probe's records, the bytecode, the
+server's data folder for the import timing) go to a temporary folder, so nothing is left for git to see.
 """
 import argparse
 import ast
 import collections
 import fnmatch
+import functools
 import hashlib
 import itertools
 import json
@@ -37,7 +38,7 @@ REVIEWED = SKILL / "reviewed.txt"
 LEDGER = SKILL / "coverage.md"
 
 # This codebase's own names. A sibling repository adapting this script changes these, not the checks.
-SKIP_DIRS = {"venv", ".venv", "tests", "data", "dev", "__pycache__", "node_modules"}
+SKIP_DIRS = {"venv", ".venv", "tests", "data", "__pycache__", "node_modules"}  # dev/ is checked: it posts by hand
 SETTINGS = "settings.py"  # the one module that reads environment variables
 REDDIT_HOME = "bot/helpers/reddit.py"  # every Reddit call goes through it (CLAUDE.md's Layering)
 FETCH_HOME = "bot/helpers/list_validation_methods.py"  # every page is fetched by its session, as a browser asks
@@ -60,7 +61,7 @@ RISKY = [  # files whose untested lines `tests` lists: posting, the schedule, th
 FIX = re.compile(r"\b(fix|race|leak|double|twice|wrong|broken|lost|stuck|stop|keep|failing|out of reach|"
                  r"review findings|review fixes)", re.I)
 MECHANICAL = re.compile(r"^\W*mechanical sweep:", re.I | re.M)  # a sweep PR's Notes line (CLAUDE.md's Layering)
-NOT_REVIEWED = re.compile(r"(^|/)(tests|dev|data)/|\.test\.|\.(md|json|lock|svg|png|ico|txt)$")
+NOT_REVIEWED = re.compile(r"(^|/)(tests|data)/|\.test\.|\.(md|json|lock|svg|png|ico|txt)$")
 
 KINDS = {  # name: the group of step 3 it belongs to
     "unasked-post": "this repository", "secret-out": "this repository", "fetch-bypass": "this repository",
@@ -203,23 +204,31 @@ def blocking(call: ast.Call) -> bool:
 
 
 def blocking_functions(modules: list[Module]) -> dict[str, str]:
-    """name: where, for the server's sync functions that block on their own (the database, a file, the network).
-    A name two modules define is left out: a call to it can't be told apart."""
-    found, seen = {}, collections.Counter()
-    for m in modules:
-        for _, _, name, function in m.functions:
-            short = name.split(".")[-1]
-            seen[short] += 1
-            if isinstance(function, ast.FunctionDef) and any(blocking(c) for c in calls(function)):
-                found[short] = f"{m.rel}: {name}"
-    return {name: where for name, where in found.items() if seen[name] == 1}
+    """name: where it blocks in the end, for the server's sync functions that block: on their own (the database, a
+    file, the network), or through another of them they call, however deep (`bot_status` -> `runs.site_problems` ->
+    `site_history`). A name two modules define is left out: a call to it can't be told apart."""
+    seen = collections.Counter(name.split(".")[-1] for m in modules for _, _, name, _ in m.functions)
+    sync = {name.split(".")[-1]: (f"{m.rel}: {name}", function) for m in modules for _, _, name, function in m.functions
+            if isinstance(function, ast.FunctionDef) and seen[name.split(".")[-1]] == 1}
+    found = {short: where for short, (where, function) in sync.items() if any(blocking(c) for c in calls(function))}
+    grew = True
+    while grew:
+        grew = False
+        for short, (_, function) in sync.items():
+            through = short not in found and next((callee(c) for c in calls(function) if callee(c) in found), None)
+            if through:
+                found[short], grew = found[through], True
+    return found
 
 
 def check_async_blocking(m: Module, blockers: dict[str, str]) -> list[Hit]:
-    """An `async def` that blocks, itself or through a sync function of the server's it calls."""
+    """An `async def` that blocks, itself or through the server's sync functions it calls. Not the app's lifespan: it
+    runs before the first request and after the last, holding up no one."""
+    lifespans = {text(k.value) for n in ast.walk(m.tree) if isinstance(n, ast.Call) for k in n.keywords
+                 if k.arg == "lifespan"}
     hits = []
-    for *_, function in m.functions:
-        if isinstance(function, ast.AsyncFunctionDef):
+    for _, _, name, function in m.functions:
+        if isinstance(function, ast.AsyncFunctionDef) and name not in lifespans:
             found = [c for c in calls(function) if blocking(c) or callee(c) in blockers]
             if found:
                 first = found[0]
@@ -507,10 +516,16 @@ def check_client() -> list[Hit]:
             if leaves.search(body) and not re.search(r"status|instanceof|401", body):
                 hits.append(Hit(rel, line_of(match.start()), "client-catch", "-", digest(body),
                                 "a failure signs out or leaves the page whatever its kind"))
-        if not rel.endswith("utils/api.ts"):
-            for match in re.finditer(r"(?<![\w.])fetch\(", source):
-                hits.append(Hit(rel, line_of(match.start()), "client-fetch", "-", digest(source.splitlines()[
-                    line_of(match.start()) - 1]), "a bare fetch: no token, no plain words for a dropped connection"))
+        tries = [found.end() - 1 for found in re.finditer(r"\btry\s*\{", source)]
+        for match in re.finditer(r"(?<![\w.])fetch\(", source):
+            line = digest(source.splitlines()[line_of(match.start()) - 1])
+            if not rel.endswith("utils/api.ts"):
+                hits.append(Hit(rel, line_of(match.start()), "client-fetch", "-", line,
+                                "a bare fetch: no token, no plain words for a dropped connection"))
+            elif not any(start < match.start() < start + len(_block(source, start)) for start in tries):
+                # apiFetch's own: outside a try, a dropped connection rejects in the browser's words ("Failed to fetch")
+                hits.append(Hit(rel, line_of(match.start()), "client-fetch", "-", line,
+                                "fetch outside a try: a dropped connection shows in the browser's own words"))
         if "atob(" in source and "TextDecoder" not in source:
             at = source.index("atob(")
             hits.append(Hit(rel, line_of(at), "client-bytes", "-", digest(source.splitlines()[line_of(at) - 1]),
@@ -648,7 +663,8 @@ def static(only: str | None) -> None:
         if counts[kind, "hits"]:
             print(f"== {kind} ({KINDS[kind]}): {counts[kind, 'hits']} hits, {counts[kind, 'judged']} judged fine "
                   f"before, {len(shown[kind])} to judge")
-            print("\n".join(shown[kind]))
+            if shown[kind]:
+                print("\n".join(shown[kind]))
     if ruff is None:
         print("== ruff: not installed, skipped (pip install ruff)")
     stale = [k for k in judged if k not in used and (not only or k[1] == only)]
@@ -687,12 +703,19 @@ def ranges(lines: list[int]) -> str:
 
 
 def tests(python: str | None) -> None:
-    py = server_python(python)
     scratch = Path(tempfile.mkdtemp(prefix="codebase-review-"))
+    try:
+        run_tests(server_python(python), scratch)
+    finally:  # also when it stops part way
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+def run_tests(py: str, scratch: Path) -> None:
     (scratch / "probe").mkdir()
+    # Bytecode goes to the temporary folder rather than next to the code, and the import timing below reuses it
+    bytecode = {"PYTHONPYCACHEPREFIX": str(scratch / "pycache")}
     env = dict(os.environ, REVIEW_PROBE_DIR=str(scratch / "probe"), COVERAGE_FILE=str(scratch / ".coverage"),
-               PYTHONDONTWRITEBYTECODE="1",
-               PYTHONPATH=os.pathsep.join(filter(None, [str(SKILL), os.environ.get("PYTHONPATH")])))
+               PYTHONPATH=os.pathsep.join(filter(None, [str(SKILL), os.environ.get("PYTHONPATH")])), **bytecode)
     has_cov = subprocess.run([py, "-c", "import pytest_cov"], capture_output=True).returncode == 0
     command = [py, "-W", "default", "-m", "pytest", "-q", "-p", "probe", "-p", "no:cacheprovider"]
     if has_cov:
@@ -721,7 +744,8 @@ def tests(python: str | None) -> None:
     stalls = sorted((json.loads(line) for f in probe.glob("stall-*.jsonl") for line in f.read_text(encoding="utf-8").splitlines()),
                     key=lambda s: -s["seconds"])
     print(f"== event loop held over 20 ms: {len(stalls)} times, {sum(s['seconds'] >= 0.2 for s in stalls)} over 200 ms")
-    print("\n".join(f"{s['seconds']:.3f} s {s['test']}" for s in stalls[:10]))
+    if stalls:
+        print("\n".join(f"{s['seconds']:.3f} s {s['test']}" for s in stalls[:10]))
 
     # By table: the columns filtered on, and the routes that ran it. Pages (GET routes) first: a scan matters when
     # a page load pays it on a table that grows; runs holds at most KEEP_RUNS rows (services/runs.py)
@@ -755,7 +779,8 @@ def tests(python: str | None) -> None:
     gets = [h for h in heavy if h[3].startswith("GET ")]
     print(f"== queries per request: {len(routes)} routes called; {len(gets)} GET routes make 20+ or more as the "
           f"data grows (max, min, requests); {len(heavy) - len(gets)} other routes do too")
-    print("\n".join(f"{hi:4} {lo:4} {n:4}  {route}" for hi, lo, n, route in gets[:15]))
+    if gets:
+        print("\n".join(f"{hi:4} {lo:4} {n:4}  {route}" for hi, lo, n, route in gets[:15]))
 
     if has_cov and not (scratch / "coverage.json").exists():
         print("== coverage: no report (the tests stopped before writing it; see their output above)")
@@ -772,9 +797,13 @@ def tests(python: str | None) -> None:
     else:
         print("== coverage: skipped (pip install pytest-cov into the server's environment)")
 
-    quiet = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", **QUIET_ENV, **{DATA_ENV: str(scratch / "data")})
-    timed = subprocess.run([py, "-X", "importtime", "-c", "import main"], cwd=SERVER, env=quiet, capture_output=True,
-                           text=True, encoding="utf-8", errors="replace")
+    # Timed with its bytecode compiled, as the server starts every time but the first after an install: timed
+    # without it, compiling each module from source is most of what's measured (three times the import, here)
+    quiet = dict(os.environ, **bytecode, **QUIET_ENV, **{DATA_ENV: str(scratch / "data")})
+    timing = [py, "-X", "importtime", "-c", "import main"]
+    subprocess.run(timing, cwd=SERVER, env=quiet, capture_output=True)
+    timed = subprocess.run(timing, cwd=SERVER, env=quiet, capture_output=True, text=True, encoding="utf-8",
+                           errors="replace")
     own = {p.stem for p in SERVER.iterdir() if p.suffix == ".py" or (p.is_dir() and not p.name.startswith("."))}
     top, total = [], 0.0
     for line in timed.stderr.splitlines():
@@ -790,13 +819,28 @@ def tests(python: str | None) -> None:
         print("\n".join(f"{t:6.0f} ms {name}" for t, name in sorted(top, reverse=True)[:8]))
     else:
         print(f"== import times: skipped ({(timed.stderr.strip().splitlines() or ['no output'])[-1][:120]})")
-    shutil.rmtree(scratch, ignore_errors=True)
 
 
 # ------------------------------------------------------------------------------------------------------- changes
 
 def git(*args: str) -> str:
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, encoding="utf-8").stdout
+
+
+@functools.cache
+def touched(sha: str) -> dict[str, int]:
+    """path: lines added and removed, for the files a commit changed (none for a merge's own)."""
+    lines = {}
+    for row in git("show", "--numstat", "--no-renames", "--format=", sha).splitlines():
+        added, removed, path = (row.split("\t") + ["", ""])[:3]
+        if added.isdigit():
+            lines[path] = int(added) + int(removed)
+    return lines
+
+
+def tokens(size: int) -> str:
+    """Bytes as a rough count of tokens (4 bytes each), which a small area doesn't round to nothing."""
+    return f"~{size / 4000:.1f}k" if size < 40_000 else f"~{size // 4000}k"
 
 
 def known(commit: str) -> bool:
@@ -840,7 +884,7 @@ def changes() -> None:
         if not area["commit"]:
             files = [p for p in sizes if area_of(p, areas) == area["name"]]
             print(f"== {area['name']}: not read closely yet ({len(files)} files, "
-                  f"~{sum(sizes[p] for p in files) // 4000}k tokens in full)")
+                  f"{tokens(sum(sizes[p] for p in files))} tokens in full)")
             continue
         if not known(area["commit"]):
             print(f"== {area['name']}: commit {area['commit']} not found (a shallow clone? git fetch --unshallow)")
@@ -851,11 +895,13 @@ def changes() -> None:
             if MECHANICAL.search(message) or any(sha.startswith(s) for s in listed):
                 sweeps.append(f"{sha[:7]} {message.splitlines()[0]}")
                 continue
-            for row in git("show", "--numstat", "--no-renames", "--format=", sha).splitlines():
-                added, removed, path = (row.split("\t") + ["", ""])[:3]
-                if added.isdigit() and not NOT_REVIEWED.search(path) and area_of(path, areas) == area["name"]:
-                    changed[path] += int(added) + int(removed)
+            for path, lines in touched(sha).items():
+                if not NOT_REVIEWED.search(path) and area_of(path, areas) == area["name"]:
+                    changed[path] += lines
         live = {p: n for p, n in changed.items() if git("cat-file", "-t", f"{target}:{p}").strip()}
+        if not live:
+            print(f"== {area['name']}: read at {area['commit']} ({area['date']}); unchanged since")
+            continue
         print(f"== {area['name']}: read at {area['commit']} ({area['date']}); {len(live)} files changed since, "
               f"{sum(live.values())} lines: read their diffs (git diff -U10 {area['commit']} {target} -- <file>)")
         print("\n".join(f"{n:6} {p}" for p, n in sorted(live.items(), key=lambda kv: -kv[1])[:20]))
@@ -864,12 +910,22 @@ def changes() -> None:
     if last and not known(last):
         print(f"== last review {last} not found (a shallow clone? git fetch --unshallow)")
         last = None
+    # Every change to reviewed code, not only those titled as fixes: "Only accept list items whose number starts the
+    # line" was one. Bumps, mechanical sweeps and changes to tests, docs or this skill alone are left out
     since = [f"{last}..{target}"] if last else ["--since=30 days ago", target]
-    fixes = [line for line in git("log", "--first-parent", "--format=%h %ad %s", "--date=short", *since).splitlines()
-             if FIX.search(line) and not line.split(" ", 2)[-1].startswith("Bump ")]
-    print(f"== fixes since {'the last review' if last else '30 days ago'}: {len(fixes)} (look for the same "
-          f"pattern elsewhere: git show --stat <sha>, then the fix's own lines)")
-    print("\n".join(fixes))
+    commits = []
+    for line in git("log", "--first-parent", "--format=%H %ad %s", "--date=short", *since).splitlines():
+        sha, date, subject = line.split(" ", 2)
+        reviewed = [p for p in touched(sha) if not NOT_REVIEWED.search(p) and area_of(p, areas)]
+        if reviewed and not subject.startswith("Bump ") and not any(sha.startswith(s) for s in listed) \
+                and not MECHANICAL.search(git("log", "-1", "--format=%B", sha)):
+            files = f"{len(reviewed)} file{'s' * (len(reviewed) != 1)}"
+            commits.append(f"{'*' if FIX.search(subject) else ' '} {sha[:7]} {date} {subject} ({files})")
+    print(f"== changes to reviewed code since {'the last review' if last else '30 days ago'}: {len(commits)}, * where "
+          f"the title reads as a fix. Judge every title; for each fix, look for the same pattern elsewhere "
+          f"(git show --stat <sha>, then the fix's own lines)")
+    if commits:
+        print("\n".join(commits))
     recorded = sorted((a for a in areas if a["commit"]), key=lambda a: a["date"])
     if recorded:
         print("== read longest ago: " + ", ".join(f"{a['name']} ({a['date']})" for a in recorded[:2]))

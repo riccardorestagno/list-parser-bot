@@ -37,9 +37,9 @@ python .claude/skills/codebase-review/sweep.py           # the static checks, a 
 python .claude/skills/codebase-review/sweep.py changes   # what changed in each area since it was last read
 ```
 
-- **`tests`** runs the server tests with `probe.py` loaded and prints whether they pass, their warnings, the event loop held over 20 ms (by test), queries whose plan scans a table they filter, the queries each route makes per request, coverage with the untested lines of the posting, schedule, record-of-sweeps and sign-in files, and the slowest packages at server start. It uses `server/venv`'s Python (`venv\Scripts\python.exe` on Windows, `venv/bin/python` on Linux), or `--python <path>`; coverage needs `pytest-cov` there. A cloud session has no venv: make one in the scratchpad (`uv venv -p 3.15 <scratch>/venv`, then `uv pip install -r server/requirements.txt pytest pytest-cov` with `VIRTUAL_ENV` set to it) and pass its Python. Like the tests, it never reaches Reddit or the websites.
+- **`tests`** runs the server tests with `probe.py` loaded and prints whether they pass, their warnings, the event loop held over 20 ms (by test), queries whose plan scans a table they filter, the queries each route makes per request, coverage with the untested lines of the posting, schedule, record-of-sweeps and sign-in files, and the slowest packages at server start (timed with their bytecode compiled, as the server starts every time but the first). It uses `server/venv`'s Python (`venv\Scripts\python.exe` on Windows, `venv/bin/python` on Linux), or `--python <path>`; coverage needs `pytest-cov` there. A cloud session has no venv: make one in the scratchpad (`uv venv -p 3.15 <scratch>/venv`, then `uv pip install -r server/requirements.txt pytest pytest-cov` with `VIRTUAL_ENV` set to it) and pass its Python. Like the tests, it never reaches Reddit or the websites.
 - **The static sweep** runs on any Python 3.12+ with no packages (and `ruff` if it's installed). It prints, per check, the hits not yet judged fine in `reviewed.txt`, then a count per check.
-- **`changes`** reads `coverage.md`: per area, the files changed since it was last read closely, or its size if it never was, and the fixes merged since the last review.
+- **`changes`** reads `coverage.md`: per area, the files changed since it was last read closely, or its size if it never was; then every commit since the last review that touches reviewed code, `*` where its title reads as a fix.
 - **`clones`** (optional) lists blocks of 8 or more lines written word for word in two files.
 
 Open pull requests may already fix what you're about to find. List them, and the files of any that look related, and skip what they cover:
@@ -54,16 +54,17 @@ gh api 'repos/riccardorestagno/list-parser-bot/pulls/<number>/files' --jq '.[].f
 1. **The sweep's hits**, about 15 lines around each (`sed -n 'A,Bp' file`), judged against step 3.
 2. **The untested lines** `tests` lists, about 10 lines around each: nothing stops a bug there.
 3. **What changed since each area was read**: the diffs `changes` points to (`git diff -U10 <commit> origin/develop -- <file>`), not the whole files. Mechanical sweeps (listed in `coverage.md`, or marked `Mechanical sweep:` in their Notes) are left out.
-4. **The fixes since the last review**: each one's own lines (`git show --stat <sha>`, then the hunks of the fix, not the whole PR), then a grep for the same pattern elsewhere. A fix usually lands in one place and leaves its twins.
+4. **The fixes since the last review**: judge from `changes`' list which commits fixed something (`*` marks only the titles that say so: "Only accept list items whose number starts the line" was a fix too). Then each one's own lines (`git show --stat <sha>`, then the hunks of the fix, not the whole PR), and a grep for the same pattern elsewhere, deploy scripts included. A fix usually lands in one place and leaves its twins.
 5. **Whole areas, read closely**: those never read, then those read longest ago, in this order, until about **100k tokens** of whole files (the `~k tokens` figures of `changes`). The repository is small (about 30k tokens in all), so a full review still reads every area:
    1. **Request path**, what every request goes through: `server/main.py` (it also starts and stops the scheduler), `settings.py`, `db/session.py`, `api/auth.py`, `api/errors.py`, `services/auth.py`.
    2. **Background work**, what runs without a request: `services/scheduler.py` (its thread), `services/sweep.py`, `bot/controller.py`.
    3. **Outside calls**, what reaches outside: `bot/helpers/reddit.py`, `bot/helpers/list_validation_methods.py` (the session every page goes through), each module of `bot/parsers/`, `bot/config.py` (limits and pauses).
    4. **Record of sweeps**: `services/runs.py`, `services/status.py`, `db/migrations.py`.
    5. **Client core**: `client/src/App.tsx`, `utils/api.ts`, `utils/auth.ts`, `utils/format.ts`; then **client screens**, `features/`.
-   6. **CI and deploy**: `.github/workflows/`, `deploy/azure/`.
+   6. **CI and deploy**: `.github/workflows/`, `deploy/azure/`, `server/dev/package.py` (it builds the zip production runs).
+   7. **Other server code**, about 2k tokens: `api/routes/`, `schemas/`, `dev/sweep.py` (the sweep run by hand, which posts without `--dry-run`).
 
-   Their paths are `coverage.md`'s areas. The rest of the server (`schemas/`, `api/routes/`) is covered by the sweep and the diffs.
+   Their paths are `coverage.md`'s areas.
 
 Find your way in a file before reading it: `grep -nE '^\s*(async )?def |^class ' file` lists its functions and their lines. Follow `CLAUDE.md`'s *Saving context* list.
 
@@ -88,12 +89,12 @@ Each line is a kind of problem. Check the kind, not only one place. The name in 
 - **Scraped text shown unescaped** on the dashboard [`client-unescaped`].
 
 **Not working as designed**
-- **Blocking work on the event loop** [`async-blocking`, `tests`: event loop held]. An `async def` route or loop that queries SQLite, reads or writes a file, or calls something synchronous holds every other request meanwhile. `def` routes run on threads and are fine. The check follows one call into the server's own sync functions (`runs.list_runs`).
+- **Blocking work on the event loop** [`async-blocking`, `tests`: event loop held]. An `async def` route or loop that queries SQLite, reads or writes a file, or calls something synchronous holds every other request meanwhile. `def` routes run on threads and are fine. The check follows calls into the server's own sync functions however deep (`bot_status` → `runs.site_problems` → `site_history`), and leaves out the app's lifespan, which runs before the first request.
 - **Check, then write, with nothing between to stop a second request** [`check-then-insert` *(rough)*]: a `SELECT` then an `INSERT`, a count then a record. Needs a unique index, a conditional `UPDATE`, or a lock.
 - **A read that writes** [`get-commits`]: a GET route that commits, itself or in the service it calls.
 - **Memory read before it's bounded** [`unbounded-read` *(rough)*]: an upload read whole before its size is checked, a table loaded whole to count it, rows fetched with no `LIMIT`.
 - **In-memory state that only grows** [`growing-state`, `ruff` PLW0603]: module-level dicts keyed by something a visitor chooses (an email, an address).
-- **The client treating every failure as one kind** [`client-catch` *(rough)*, `client-fetch`]: a `catch` that signs out, clears state or redirects on a 5xx or a dropped connection as it would on a 401. Also the reverse: a dropped connection shown in each browser's own words ("Failed to fetch") rather than said plainly, which a bare `fetch` past `apiFetch` brings back.
+- **The client treating every failure as one kind** [`client-catch` *(rough)*, `client-fetch`]: a `catch` that signs out, clears state or redirects on a 5xx or a dropped connection as it would on a 401. Also the reverse: a dropped connection shown in each browser's own words ("Failed to fetch") rather than said plainly, which a bare `fetch` past `apiFetch` brings back, or `apiFetch`'s own `fetch` outside its `try`.
 - **Bytes read as text** [`client-bytes`]: `atob` gives one character per byte, so a token's UTF-8 claims (a name with an accent) come out garbled. Decode the bytes with `TextDecoder`, as `readPerson` does.
 - **A connection or cursor left open** on an error path, or a transaction left uncommitted across a slow call [`tests`: warnings].
 - **Days counted in the wrong time zone** [`utc-date`, `ruff` DTZ005]: `.date()` on a UTC time where the local day is meant.
