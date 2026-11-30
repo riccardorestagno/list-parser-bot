@@ -45,20 +45,25 @@ try {
     finally { Pop-Location }
     if ($LASTEXITCODE -ne 0) { throw "Building the API's zip failed" }
     Set-ApiStartup $rg $api
-    # The CLI's own startup tracking can keep polling long after the site is up; the health check below decides
-    Invoke-Az webapp deploy -g $rg -n $api --src-path $zip --type zip --clean true --track-status false -o none
+    # Returns once the package is uploaded, as deploy.yml does: waiting on Kudu for the restart can outlast Azure's
+    # ~230 s gateway timeout on a B1 plan and fail with a 504 while the deploy still succeeds.
+    # The health check below decides whether it worked
+    Invoke-Az webapp deploy -g $rg -n $api --src-path $zip --type zip --clean true --async true --track-status false -o none
 }
 finally {
     if (Test-Path $zip) { Remove-Item $zip -Force }
 }
 
-Write-Host "Waiting for $apiUrl/health ..."
-$healthy = $false
-for ($try = 1; $try -le 20 -and -not $healthy; $try++) {
-    try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 "$apiUrl/health" | Out-Null; $healthy = $true }
-    catch { Start-Sleep -Seconds 15 }
+# Up, and running this version rather than the one before it, which answers until the restart (up to 10 minutes)
+Write-Host "Waiting for $apiUrl/health to report $version ..."
+$running = $null
+for ($try = 1; $try -le 40 -and $running -ne $version; $try++) {
+    try { $running = (Invoke-RestMethod -TimeoutSec 30 "$apiUrl/health").version }
+    catch { $running = $null }
+    if ($running -ne $version) { Start-Sleep -Seconds 15 }
 }
-if (-not $healthy) {
-    throw "The API didn't start. See its log with: az webapp log tail -g $rg -n $api"
+if ($running -ne $version) {
+    $answer = if ($running) { $running } else { "nothing" }
+    throw "The API isn't running $version (it answers: $answer). See its log with: az webapp log tail -g $rg -n $api"
 }
-Write-Host "API is up."
+Write-Host "API is up, running $version."

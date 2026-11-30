@@ -116,6 +116,7 @@ Only what must change together counts: the same rule, query or sequence written 
 - **The same few lines repeated with one word changed.**
 - **A serializer or helper two routes each have their own copy of**, or one route importing it from another [`layering`]: it lives in `services/` (*Layering*).
 - **A rule kept on both sides**, server and client: these can't be merged; check the two still agree and that each names the other.
+- **The two ways the API is deployed** [`deploy-twins`]: `deploy.yml` (bash, on merge) and `deploy/azure/deploy.ps1` with `common.ps1` (PowerShell, by hand) run the same Azure CLI steps, so a fix to one is owed to the other: #10 made the upload asynchronous in `deploy.yml` alone, and `deploy.ps1` kept failing on Azure's gateway timeout. The check compares the options both pass to the same `az` command; the rest (the health check waiting for the new version) is read.
 - **Client screens repeating a fetch, a form or a dialog** that a shared hook or component already has, or should.
 
 Find candidates by grepping a distinctive line of one copy for the others; say how many copies there are and what differs between them. A merge that needs flags to cover the differences is worse than the copies: say so and leave them.

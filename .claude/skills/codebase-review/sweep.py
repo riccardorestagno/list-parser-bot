@@ -18,6 +18,7 @@ import ast
 import collections
 import fnmatch
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -45,6 +46,8 @@ DB = re.compile(r"(^|\.)(conn|connection|cursor|db)$")  # names a connection goe
 CONNECT = {"connect", "sqlite3.connect"}  # how a connection is opened (db/session.py)
 POSTS = {"post_to_reddit", "submit"}  # what posts to Reddit (messaging the moderator isn't posting)
 SECRET = re.compile(r"(secret|password|token|credential|client_id|public_key|private_key)", re.I)
+# The API deployed two ways, by GitHub and by hand, running the same Azure CLI steps in bash and in PowerShell
+DEPLOY_TWINS = [".github/workflows/deploy.yml", "deploy/azure/deploy.ps1", "deploy/azure/common.ps1"]
 RUFF_TARGET = "py315"
 RUFF_RULES = "ASYNC,B023,B905,S113,S608,PLW0603,RUF006,DTZ005"
 COVERED = ["api", "services", "bot", "db"]  # what coverage measures
@@ -67,7 +70,8 @@ KINDS = {  # name: the group of step 3 it belongs to
     "unbounded-read": "design (rough)", "growing-state": "design", "client-catch": "design (rough)",
     "client-fetch": "design", "client-bytes": "design", "client-unescaped": "this repository",
     "utc-date": "design", "layering": "design",
-    "import-in-function": "speed", "unindexable-filter": "speed", "client-per-call": "speed", "ruff": "various",
+    "import-in-function": "speed", "unindexable-filter": "speed", "client-per-call": "speed",
+    "deploy-twins": "duplication", "ruff": "various",
 }
 
 
@@ -527,6 +531,43 @@ def _block(source: str, start: int) -> str:
     return source[start:start + 4000]
 
 
+def check_deploy_twins() -> list[Hit]:
+    """An Azure CLI command the deploy workflow and the deploy scripts both run, with different options: a fix made to
+    one way of deploying and owed to the other (#10 made the upload asynchronous in deploy.yml alone)."""
+    used: dict[str, dict[str, tuple[str, int, set[str], str]]] = collections.defaultdict(dict)  # side: command: use
+    for rel in DEPLOY_TWINS:
+        if not (ROOT / rel).exists():
+            continue
+        lines = (ROOT / rel).read_text(encoding="utf-8").splitlines()
+        side = "workflow" if rel.endswith(".yml") else "scripts"
+        i = 0
+        while i < len(lines):
+            start, command = i, lines[i]
+            while command.rstrip().endswith(("`", "\\")) and i + 1 < len(lines):  # continued on the next line
+                i += 1
+                command = command.rstrip()[:-1] + " " + lines[i]
+            i += 1
+            for found in re.finditer(r"(?<![\w-])(?:az|Invoke-Az)\s+(.*)", command):
+                words = found[1].split()
+                name = " ".join(itertools.takewhile(lambda word: re.fullmatch(r"[a-z][a-z-]*", word), words))
+                rest = re.split(r"[)|;]", found[1])[0]
+                options = set(re.findall(r"(?<!\S)(--?[a-z][a-z-]*)", rest))
+                if name and " " in name:  # a command with its group, not a word in a sentence ("az login")
+                    _, _, known, _ = used[side].get(name, ("", 0, set(), ""))
+                    used[side][name] = (rel, start + 1, known | options, command.strip())
+    hits = []
+    for name in sorted(used["workflow"].keys() & used["scripts"].keys()):
+        (workflow, _, ours, _), (script, line, theirs, text_) = used["workflow"][name], used["scripts"][name]
+        if ours != theirs:
+            apart = []
+            if ours - theirs:
+                apart.append(f"{workflow.rsplit('/', 1)[-1]} alone passes {', '.join(sorted(ours - theirs))}")
+            if theirs - ours:
+                apart.append(f"the scripts alone pass {', '.join(sorted(theirs - ours))}")
+            hits.append(Hit(script, line, "deploy-twins", "-", digest(text_), f"az {name}: {'; '.join(apart)}"))
+    return hits
+
+
 def check_ruff(modules: dict[str, Module]) -> list[Hit] | None:
     ruff = shutil.which("ruff")
     if not ruff:
@@ -580,10 +621,10 @@ def static(only: str | None) -> None:
     for m in modules:
         hits += check_async_blocking(m, blockers) + check_function_shapes(m, committers) + check_unbounded_read(m)
         hits += check_growing_state(m) + check_module_state(m, values) + check_calls(m) + check_layering(m)
-    hits += check_client()
+    hits += check_client() + check_deploy_twins()
     ruff = check_ruff(by_rel)
     hits += ruff or []
-    hits = [Hit(h.path if h.path.startswith("client/") else f"server/{h.path}", *h[1:]) for h in hits]
+    hits = [Hit(h.path if h.path.startswith(("client/", "deploy/")) else f"server/{h.path}", *h[1:]) for h in hits]
 
     judged = read_reviewed()
     used, counts = set(), collections.Counter()
