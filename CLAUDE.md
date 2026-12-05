@@ -52,6 +52,7 @@ cd client && yarn build                # type-check + build; CI runs this
 - A new router is included in `main.py` with `dependencies=signed_in`: only `/` and `/health` answer without a sign-in.
 - Match the surrounding style: short docstrings and comments that say why, in plain words.
 - Python 3.15. Defer an import with `lazy import` / `lazy from` (PEP 810) at the module's top, never an import inside a function (a circular import too); nothing at module level may use the name (constants, class bodies, decorators, default arguments), or it loads at once. The bot stays out of the API's start (`services/sweep.py`, held by `tests/test_startup.py`).
+- **Run the server and its tests with the venv's Python and check `python --version` first**: an older one than 3.15 fails on the first `lazy import` with a `SyntaxError`, which means the venv was made with another Python and needs making again, not a code fix. A cloud session has no venv: make one with `uv venv -p 3.15 <scratchpad>/venv`, then `uv pip install -r requirements.txt pytest` with `VIRTUAL_ENV` set to it.
 - Type hints use built-in generics and `X | None` (`list[str]`, `dict[str, Any] | None`), `datetime.UTC`, and `type Name = ...` for an alias; never `typing.Optional`, `List`, `Dict`, `Tuple` or `Set`.
 - Scripts a developer runs (`server/dev/`, `deploy/`, package scripts) work on Windows in PowerShell as well as on Linux, where CI runs them: build paths with `path`/`pathlib`. Commands given to the user to run locally are for PowerShell, each saying which folder it runs from.
 
