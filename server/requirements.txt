@@ -11,7 +11,7 @@ defusedxml==0.7.1
 fastapi==0.165.0
 h11==0.16.0
 httpcore==1.0.9
-httpx==0.28.1
+httpx==0.29.0
 idna==3.20
 langdetect==1.0.9
 opentelemetry-api==1.45.2
@@ -31,5 +31,5 @@ typing-inspection==0.4.5
 typing_extensions==4.16.0
 update_checker==1.0.1
 urllib3==2.8.0
-uvicorn==0.54.0
+uvicorn==0.55.0
 websocket-client==1.9.2
