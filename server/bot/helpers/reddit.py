@@ -40,16 +40,20 @@ def read_post(submission) -> RedditPost:
                       comments=submission.num_comments)
 
 
-def post_to_reddit(headline, main_text, link, website, reddit=None):
-    """Module that takes the title, main text and link to article and posts directly to Reddit. Returns the post's address.
-    A sweep passes the connection it already has; without one, this signs in."""
+def post_to_reddit(headline, main_text, link, website, reddit=None) -> RedditPost:
+    """Module that takes the title, main text and link to article and posts directly to Reddit. Returns the post as just
+    made: the bot's own upvote and no comments, without asking Reddit again. A sweep passes the connection it already
+    has; without one, this signs in."""
 
     reddit = reddit or connect_to_reddit()
 
     submission = reddit.subreddit(subreddit).submit(title=headline, selftext=f"{main_text}\n[Link to article]({link})")
-    submission.mod.flair(text=convert_enum_to_string(website))
+    site = convert_enum_to_string(website)
+    submission.mod.flair(text=site)
 
-    return f"https://www.reddit.com{submission.permalink}"
+    return RedditPost(reddit_id=submission.id, site=site, title=headline,
+                      reddit_url=f"https://www.reddit.com{submission.permalink}", posted_at=datetime.now(UTC),
+                      score=1, comments=0)
 
 
 def send_error_message(stack_trace):

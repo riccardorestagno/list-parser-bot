@@ -21,8 +21,7 @@ export const useRuns = () => {
       const [runList, botStatus, posts] = await Promise.all([
         requestJson<RunList>(`${API_BASE_URL}/runs?limit=${RUNS_SHOWN}`),
         requestJson<BotStatus>(`${API_BASE_URL}/status`),
-        // An API from before engagement was kept has no /engagement: the page goes without it
-        requestJson<Engagement>(`${API_BASE_URL}/engagement`).catch(() => null),
+        requestJson<Engagement>(`${API_BASE_URL}/engagement`),
       ]);
       setRuns(runList.runs);
       setStatus(botStatus);

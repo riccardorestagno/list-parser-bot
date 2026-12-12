@@ -4,12 +4,15 @@ from datetime import timedelta
 
 import pytest
 
+import bot.controller as controller
 from bot import config
 from bot.helpers.engagement import order_sites, site_shares
 from bot.helpers.enums import ArticleType
-from bot.helpers.post import Post, RedditPost
+from bot.helpers.post import Article, Post, RedditPost
 from schemas.enums import RunStatus
 from services import engagement, runs
+from services.sweep import run_sweep
+from support import fake_reddit, reddit_post
 
 SITES = ["Business Insider", "BuzzFeed", "Cracked", "Screen Rant"]
 NOW = runs.utc_now()
@@ -145,6 +148,22 @@ def test_a_posted_run_shows_its_posts_engagement(client, no_runs, no_posts):
 
     engagement.record_posts([read])
     assert {key: runs.get_run(run_id)["post"][key] for key in ("upvotes", "comments")} == {"upvotes": 5, "comments": 2}
+
+
+def test_after_a_sweep_posts_the_dashboard_counts_its_turn(client, no_runs, no_posts, four_sites, monkeypatch):
+    # Each site but BuzzFeed posted a while ago, so BuzzFeed is searched first, and has a list to post
+    reddit = fake_reddit([reddit_post(site, reddit_id=site, hours_old=48 + n)
+                          for n, site in enumerate(["Cracked", "Screen Rant", "Business Insider"])])
+    monkeypatch.setattr(controller, "connect_to_reddit", lambda: reddit)
+    found = (Article("21 Owls", "https://www.buzzfeed.com/owls"), "1. A\n")
+    monkeypatch.setattr(controller, "find_new_list",
+                        lambda website, posted_before: found if website == ArticleType.BuzzFeed else None)
+    assert runs.get_run(run_sweep())["post"]["site"] == "BuzzFeed"
+
+    # Its post is the newest now, so the next sweep tries BuzzFeed last, and the dashboard says so
+    summary = client.get("/engagement").json()
+    assert [site["site"] for site in summary["sites"]] == ["Business Insider", "Screen Rant", "Cracked", "BuzzFeed"]
+    assert next(site for site in summary["sites"] if site["site"] == "BuzzFeed")["posts"] == 1
 
 
 def test_engagement_needs_a_sign_in(anonymous_client):

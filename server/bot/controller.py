@@ -85,7 +85,7 @@ def sweep(create_post=True, sites=None, websites=None, posts=None):
 
     Each site searched is added to ``sites`` as a SiteSearch, with the error that stopped it if one did, so a sweep
     Reddit cuts short still says how far it got. The subreddit's latest posts, as RedditPosts with their engagement,
-    are added to ``posts`` once read. ``websites`` searches only those, in that order. The schedule
+    are added to ``posts`` once read, and the post made, first. ``websites`` searches only those, in that order. The schedule
     (server/services/scheduler.py) runs one every so often, through server/services/sweep.py.
     """
 
@@ -110,8 +110,13 @@ def sweep(create_post=True, sites=None, websites=None, posts=None):
             sites.append(SiteSearch(website_name))
             if found:
                 article, article_list_text = found
-                reddit_url = post_to_reddit(article.title, article_list_text, article.link, website, reddit) if create_post else None
-                return Post(website_name, article.title, article.link, reddit_url)
+                if not create_post:
+                    return Post(website_name, article.title, article.link)
+                made = post_to_reddit(article.title, article_list_text, article.link, website, reddit)
+                if posts is not None:
+                    # Newest first, as the listing gives them: the next sweep's order counts this post's turn
+                    posts.insert(0, made)
+                return Post(website_name, article.title, article.link, made.reddit_url)
 
         return None
     finally:

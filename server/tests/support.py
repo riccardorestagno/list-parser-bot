@@ -41,7 +41,8 @@ def fake_reddit(posts=()):
             return iter(list(posts)[:limit])
 
         def submit(title, selftext):
-            post = SimpleNamespace(title=title, selftext=selftext, flair=None, permalink=f"/r/{name}/comments/new/")
+            post = SimpleNamespace(id="new", title=title, selftext=selftext, flair=None,
+                                   permalink=f"/r/{name}/comments/new/")
             post.mod = SimpleNamespace(flair=lambda text: setattr(post, "flair", text))
             reddit.submitted.append(post)
             return post

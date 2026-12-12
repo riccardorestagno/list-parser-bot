@@ -7,10 +7,9 @@ export interface PostedArticle {
   title: string;
   article_url: string;
   reddit_url: string | null;
-  /** As the latest sweep read the post (less the bot's own upvote); null until one has. An API from before
-   *  engagement was kept sends neither */
-  upvotes?: number | null;
-  comments?: number | null;
+  /** As the latest sweep read the post (less the bot's own upvote); null until one has */
+  upvotes: number | null;
+  comments: number | null;
 }
 
 /** A site a sweep couldn't search to the end (the server's schemas/run.py: SiteError) */

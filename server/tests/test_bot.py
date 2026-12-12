@@ -98,13 +98,16 @@ def sweeping(monkeypatch, found, reddit=None):
 
 
 def test_a_sweep_stops_at_the_first_site_with_a_new_list_and_posts_it(monkeypatch):
-    reddit = sweeping(monkeypatch, {ArticleType.Cracked: None, ArticleType.BuzzFeed: FOUND, ArticleType.Screen_Rant: None})
-    sites = []
-    assert controller.sweep(sites=sites) == Post("BuzzFeed", "21 Owls", "https://www.buzzfeed.com/owls",
+    reddit = sweeping(monkeypatch, {ArticleType.Cracked: None, ArticleType.BuzzFeed: FOUND, ArticleType.Screen_Rant: None},
+                      fake_reddit([reddit_post("Cracked", reddit_id="old")]))
+    sites, posts = [], []
+    assert controller.sweep(sites=sites, posts=posts) == Post("BuzzFeed", "21 Owls", "https://www.buzzfeed.com/owls",
                                                  "https://www.reddit.com/r/buzzfeedbot/comments/new/")
     assert sites == [SiteSearch("Cracked"), SiteSearch("BuzzFeed")]
     [post] = reddit.submitted
     assert post.flair == "BuzzFeed"
+    # The post made comes back first, ahead of those read, so the next order counts its turn
+    assert [(read.reddit_id, read.site, read.score) for read in posts] == [("new", "BuzzFeed", 1), ("old", "Cracked", 1)]
     # One look at the subreddit for the whole sweep, as many posts as one request gives
     assert reddit.asked == [("buzzfeedbot", 100)]
 
@@ -333,12 +336,13 @@ def test_without_its_reddit_account_the_bot_names_the_settings_not_their_values(
 def test_a_post_holds_the_list_then_the_article_with_its_sites_flair(monkeypatch):
     reddit = fake_reddit()
     monkeypatch.setattr(reddit_helper, "connect_to_reddit", lambda: reddit)
-    url = reddit_helper.post_to_reddit("3 Owl Facts", "1. A\n2. B\n3. C\n", "https://screenrant.com/owls/",
+    made = reddit_helper.post_to_reddit("3 Owl Facts", "1. A\n2. B\n3. C\n", "https://screenrant.com/owls/",
                                        ArticleType.Screen_Rant)
     [post] = reddit.submitted
     assert (post.title, post.selftext) == ("3 Owl Facts", "1. A\n2. B\n3. C\n\n[Link to article](https://screenrant.com/owls/)")
     assert post.flair == "Screen Rant"  # what the order of sites reads back
-    assert url == "https://www.reddit.com/r/buzzfeedbot/comments/new/"
+    assert made.reddit_url == "https://www.reddit.com/r/buzzfeedbot/comments/new/"
+    assert (made.reddit_id, made.site, made.score, made.comments) == ("new", "Screen Rant", 1, 0)
 
 
 def test_an_error_goes_to_the_moderator(monkeypatch):
