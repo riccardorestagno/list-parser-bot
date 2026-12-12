@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { dayLabel, formatDuration, formatEvery, formatSince, formatTime, formatUntil, listNames } from './format';
+import {
+  countOf,
+  dayLabel,
+  formatAverage,
+  formatDuration,
+  formatEvery,
+  formatShare,
+  formatSince,
+  formatTime,
+  formatUntil,
+  listNames,
+} from './format';
 
 const NOW = new Date(2026, 10, 1, 12, 0);
 
@@ -64,5 +75,28 @@ describe('formatSince', () => {
     const earlier = new Date(2026, 9, 28, 18, 15);
     const date = earlier.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     expect(formatSince(earlier.toISOString(), NOW)).toBe(`since ${date}, ${formatTime(earlier)}`);
+  });
+});
+
+describe('countOf', () => {
+  it('says one, or many', () => {
+    expect(countOf(1, 'upvote')).toBe('1 upvote');
+    expect(countOf(0, 'comment')).toBe('0 comments');
+    expect(countOf(12, 'upvote')).toBe('12 upvotes');
+  });
+});
+
+describe('formatShare', () => {
+  it('rounds to a whole percent', () => {
+    expect(formatShare(1 / 3)).toBe('33%');
+    expect(formatShare(0.1)).toBe('10%');
+  });
+});
+
+describe('formatAverage', () => {
+  it('keeps one decimal, and a dash for nothing to average', () => {
+    expect(formatAverage(4)).toBe('4');
+    expect(formatAverage(2.46)).toBe('2.5');
+    expect(formatAverage(null)).toBe('—');
   });
 });

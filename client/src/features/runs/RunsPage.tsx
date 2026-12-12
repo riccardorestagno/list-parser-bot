@@ -1,12 +1,12 @@
 import { Clock, RefreshCw } from 'lucide-react';
+import { EngagementSection } from '@/features/engagement/EngagementSection';
 import { APP_VERSION } from '@/utils/constants';
 import { formatEvery, formatSince, formatTime, formatUntil, listNames } from '@/utils/format';
+import { card } from '@/utils/styles';
 import type { BotStatus, SiteProblem } from '@/utils/types';
 import { RunItem } from './RunItem';
 import { siteErrorLook } from './siteErrors';
 import { useRuns } from './useRuns';
-
-const card = 'rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-sm';
 
 /** When the next sweep is, or that this server doesn't sweep on its own. */
 const NextSweep = ({ status, sweeping }: { status: BotStatus; sweeping: boolean }) => {
@@ -61,9 +61,10 @@ const SiteProblems = ({ problems }: { problems: SiteProblem[] }) => (
   </ul>
 );
 
-/** The bot's page: what it does, which sites are failing, when it next sweeps, and how the latest sweeps went. */
+/** The bot's page: what it does, which sites are failing, when it next sweeps, how its posts do, and how the latest
+ *  sweeps went. */
 export const RunsPage = () => {
-  const { runs, status, error, loading, reload } = useRuns();
+  const { runs, status, engagement, error, loading, reload } = useRuns();
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
@@ -105,6 +106,8 @@ export const RunsPage = () => {
           {runs ? "Couldn't refresh" : "Couldn't load the sweeps"}: {error}
         </div>
       )}
+
+      {engagement && <EngagementSection engagement={engagement} />}
 
       <section className="mt-8" aria-labelledby="recent-sweeps">
         <h2 id="recent-sweeps" className="text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">

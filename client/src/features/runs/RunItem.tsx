@@ -1,5 +1,5 @@
 import { CircleCheck, CircleMinus, CircleX, ExternalLink, LoaderCircle, LucideIcon, TriangleAlert } from 'lucide-react';
-import { formatDuration, formatWhen, listNames } from '@/utils/format';
+import { countOf, formatDuration, formatWhen, listNames } from '@/utils/format';
 import type { Run, RunStatus, SiteError } from '@/utils/types';
 import { siteErrorLook } from './siteErrors';
 
@@ -87,6 +87,12 @@ export const RunItem = ({ run }: { run: Run }) => {
               Article
               <ExternalLink className="h-3.5 w-3.5" aria-hidden />
             </a>
+            {run.post.upvotes != null && run.post.comments != null && (
+              // As the latest sweep read the post
+              <p className="mt-0.5 text-gray-500 dark:text-gray-400 tabular-nums">
+                {countOf(run.post.upvotes, 'upvote')} · {countOf(run.post.comments, 'comment')}
+              </p>
+            )}
           </div>
         )}
 

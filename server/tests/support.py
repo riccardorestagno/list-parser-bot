@@ -22,9 +22,13 @@ def make_token(audience=("tools-dashboard", "list-parser-bot"), issuer: str = IS
     return jwt.encode(claims, key, algorithm="EdDSA")
 
 
-def reddit_post(flair=None, selftext=""):
-    """One of the subreddit's posts, as the bot reads it: its flair (the site) and its text (the list, then the link)."""
-    return SimpleNamespace(link_flair_text=flair, selftext=selftext)
+def reddit_post(flair=None, selftext="", reddit_id="abc", score=1, comments=0, hours_old=48):
+    """One of the subreddit's posts, as the bot reads it: its flair (the site), its text (the list, then the link), and
+    its engagement (a score of 1 is the bot's own upvote alone)."""
+    posted = datetime.now(UTC) - timedelta(hours=hours_old)
+    return SimpleNamespace(id=reddit_id, link_flair_text=flair, selftext=selftext, title="10 Facts About Owls",
+                           permalink=f"/r/buzzfeedbot/comments/{reddit_id}/", created_utc=posted.timestamp(),
+                           score=score, num_comments=comments)
 
 
 def fake_reddit(posts=()):

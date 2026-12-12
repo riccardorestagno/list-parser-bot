@@ -8,10 +8,10 @@ A Reddit bot that posts list articles to r/buzzfeedbot, and a dashboard of what 
 server/                  FastAPI + SQLite (sqlite3)
   main.py                app, CORS, router registration, the scheduler's start and stop, /health
   settings.py            every environment variable, read once; loads server/.env
-  api/routes/            one module per resource (runs, status); keep them thin
+  api/routes/            one module per resource (runs, status, engagement); keep them thin
   api/errors.py          turns a service's AppError into the JSON an HTTPException gives
   api/auth.py            the dependency every router but /health has: the dashboard's token
-  services/              business rules called by the routes (runs, sweep, scheduler, status, auth)
+  services/              business rules called by the routes (runs, sweep, scheduler, status, engagement, auth)
   bot/                   the bot itself: the controller, one parser per website, Reddit and list helpers
   schemas/               request and response models, enums
   db/session.py          the connection every caller uses

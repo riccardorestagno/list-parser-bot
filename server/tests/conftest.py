@@ -65,3 +65,14 @@ def no_runs(client):
         conn.commit()
     finally:
         conn.close()
+
+
+@pytest.fixture
+def no_posts(client):
+    """No engagement read yet: the posts are one list, so each test that reads it starts from none."""
+    conn = connect()
+    try:
+        conn.execute("DELETE FROM posts")
+        conn.commit()
+    finally:
+        conn.close()

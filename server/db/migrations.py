@@ -1,7 +1,7 @@
 """Creates the tables, and adds the columns a database made before them lacks. Runs on startup (``main.py``).
 
 The bot itself keeps nothing: Reddit is its memory of what's been posted. This
-database only records each sweep, for the dashboard.
+database only records each sweep, and the engagement of the posts it read, for the dashboard.
 """
 import sqlite3
 
@@ -34,6 +34,23 @@ def init_db():
                 site_errors TEXT
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS posts (
+                -- The bot's posts (those with a site's flair), as the latest sweep to read each found them
+                reddit_id TEXT PRIMARY KEY,
+                site TEXT NOT NULL,
+                title TEXT NOT NULL,
+                reddit_url TEXT NOT NULL,
+                -- UTC, ISO 8601 with the offset, like the runs' times
+                posted_at TEXT NOT NULL,
+                -- Upvotes less downvotes, the bot's own upvote included
+                score INTEGER NOT NULL,
+                comments INTEGER NOT NULL,
+                checked_at TEXT NOT NULL
+            )
+        """)
+        # The runs find their post's engagement by its address
+        conn.execute("CREATE INDEX IF NOT EXISTS posts_reddit_url ON posts (reddit_url)")
         run_migrations(conn)
         conn.commit()
     finally:

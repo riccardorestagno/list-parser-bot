@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 
 
 @dataclass(frozen=True)
@@ -25,3 +26,17 @@ class SiteSearch:
 
     site: str
     error: Exception | None = None
+
+
+@dataclass(frozen=True)
+class RedditPost:
+    """One of the subreddit's posts as a sweep reads it: its site by its flair (None without one), and the
+    engagement it had then. ``score`` is upvotes less downvotes, the bot's own upvote included."""
+
+    reddit_id: str
+    site: str | None
+    title: str
+    reddit_url: str
+    posted_at: datetime
+    score: int
+    comments: int
