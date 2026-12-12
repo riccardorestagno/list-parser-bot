@@ -9,6 +9,7 @@ import sqlite3
 from datetime import datetime, UTC
 from typing import Any
 
+from bot.helpers.engagement import upvotes
 from bot.helpers.post import Post
 from db.session import connect
 from schemas.enums import RunStatus
@@ -18,6 +19,10 @@ from services.errors import AppError
 KEEP_RUNS = 500
 
 INTERRUPTED = "Stopped part way: the API restarted during the sweep"
+
+# Each run with its post's engagement, as the latest sweep read it (services/engagement.py); NULL until one has
+SELECT_RUNS = ("SELECT runs.*, posts.score AS post_score, posts.comments AS post_comments FROM runs"
+               " LEFT JOIN posts ON posts.reddit_url = runs.reddit_url")
 
 
 class RunNotFound(AppError):
@@ -35,8 +40,10 @@ def timestamp(moment: datetime) -> str:
 def row_to_run(row: sqlite3.Row) -> dict[str, Any]:
     post = None
     if row["status"] == RunStatus.POSTED.value:
+        score = row["post_score"]
         post = {"site": row["site"], "title": row["title"], "article_url": row["article_url"],
-                "reddit_url": row["reddit_url"]}
+                "reddit_url": row["reddit_url"], "upvotes": None if score is None else upvotes(score),
+                "comments": row["post_comments"]}
     return {
         "id": row["id"],
         "started_at": row["started_at"],
@@ -111,7 +118,7 @@ def close_interrupted_runs() -> int:
 def get_run(run_id: int) -> dict[str, Any]:
     conn = connect()
     try:
-        row = conn.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
+        row = conn.execute(f"{SELECT_RUNS} WHERE runs.id = ?", (run_id,)).fetchone()
     finally:
         conn.close()
     if row is None:
@@ -123,7 +130,7 @@ def list_runs(limit: int) -> list[dict[str, Any]]:
     """The latest runs, newest first."""
     conn = connect()
     try:
-        rows = conn.execute("SELECT * FROM runs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        rows = conn.execute(f"{SELECT_RUNS} ORDER BY runs.id DESC LIMIT ?", (limit,)).fetchall()
         return [row_to_run(row) for row in rows]
     finally:
         conn.close()

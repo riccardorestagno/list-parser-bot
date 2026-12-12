@@ -98,13 +98,16 @@ def sweeping(monkeypatch, found, reddit=None):
 
 
 def test_a_sweep_stops_at_the_first_site_with_a_new_list_and_posts_it(monkeypatch):
-    reddit = sweeping(monkeypatch, {ArticleType.Cracked: None, ArticleType.BuzzFeed: FOUND, ArticleType.Screen_Rant: None})
-    sites = []
-    assert controller.sweep(sites=sites) == Post("BuzzFeed", "21 Owls", "https://www.buzzfeed.com/owls",
+    reddit = sweeping(monkeypatch, {ArticleType.Cracked: None, ArticleType.BuzzFeed: FOUND, ArticleType.Screen_Rant: None},
+                      fake_reddit([reddit_post("Cracked", reddit_id="old")]))
+    sites, posts = [], []
+    assert controller.sweep(sites=sites, posts=posts) == Post("BuzzFeed", "21 Owls", "https://www.buzzfeed.com/owls",
                                                  "https://www.reddit.com/r/buzzfeedbot/comments/new/")
     assert sites == [SiteSearch("Cracked"), SiteSearch("BuzzFeed")]
     [post] = reddit.submitted
     assert post.flair == "BuzzFeed"
+    # The post made comes back first, ahead of those read, so the next order counts its turn
+    assert [(read.reddit_id, read.site, read.score) for read in posts] == [("new", "BuzzFeed", 1), ("old", "Cracked", 1)]
     # One look at the subreddit for the whole sweep, as many posts as one request gives
     assert reddit.asked == [("buzzfeedbot", 100)]
 
@@ -225,18 +228,33 @@ def test_the_subreddits_recent_posts_are_read_in_one_request():
     assert reddit.asked == [("buzzfeedbot", config.post_previously_made_search_limit)]
 
 
+def test_a_posts_engagement_is_read_from_the_listing():
+    post = reddit_helper.read_post(reddit_post("Cracked", reddit_id="xyz", score=7, comments=2, hours_old=3))
+    assert (post.reddit_id, post.site, post.score, post.comments) == ("xyz", "Cracked", 7, 2)
+    assert post.reddit_url == "https://www.reddit.com/r/buzzfeedbot/comments/xyz/"  # as post_to_reddit gives it
+    assert post.posted_at.tzinfo is not None
+
+
+def test_a_sweep_hands_back_the_posts_it_read(monkeypatch):
+    reddit = sweeping(monkeypatch, {ArticleType.Cracked: None},
+                      fake_reddit([reddit_post("Cracked", reddit_id="a", comments=4), reddit_post(None, reddit_id="b")]))
+    posts = []
+    controller.sweep(create_post=False, posts=posts)
+    assert [(post.reddit_id, post.comments) for post in posts] == [("a", 4), ("b", 0)]
+    assert len(reddit.asked) == 1  # read from the one request the sweep makes
+
+
 FOUR_SITES = {ArticleType.Business_Insider: True, ArticleType.BuzzFeed: True, ArticleType.Cracked: True,
               ArticleType.Screen_Rant: True}
 
 
 def latest_posts(monkeypatch, *flairs):
-    """The subreddit's newest posts, newest first, with these flairs."""
-    monkeypatch.setattr(controller, "active_parsers", FOUR_SITES)
-    return [reddit_post(flair) for flair in flairs]
+    """The subreddit's newest posts, newest first, with these flairs and no engagement."""
+    monkeypatch.setattr(config, "active_parsers", FOUR_SITES)
+    return [reddit_helper.read_post(reddit_post(flair)) for flair in flairs]
 
 
-def test_the_sites_that_posted_last_are_tried_last(monkeypatch):
-    # Only one post fewer than there are sites counts: the fourth newest says nothing more
+def test_without_engagement_the_sites_that_posted_last_are_tried_last(monkeypatch):
     posts = latest_posts(monkeypatch, "Cracked", "BuzzFeed", "Screen Rant", "Business Insider")
     assert controller.get_ordered_article_parsers(posts) == [
         ArticleType.Business_Insider, ArticleType.Screen_Rant, ArticleType.BuzzFeed, ArticleType.Cracked]
@@ -249,8 +267,9 @@ def test_posts_without_a_flair_or_from_a_site_the_bot_doesnt_read_dont_move_a_si
 
 
 def test_with_one_site_switched_on_theres_nothing_to_order(monkeypatch):
-    monkeypatch.setattr(controller, "active_parsers", {ArticleType.Cracked: True, ArticleType.BuzzFeed: False})
-    assert controller.get_ordered_article_parsers([reddit_post("Cracked")]) == [ArticleType.Cracked]
+    monkeypatch.setattr(config, "active_parsers", {ArticleType.Cracked: True, ArticleType.BuzzFeed: False})
+    posts = [reddit_helper.read_post(reddit_post("Cracked"))]
+    assert controller.get_ordered_article_parsers(posts) == [ArticleType.Cracked]
 
 
 @pytest.mark.parametrize("site", [site for site in ArticleType if site != ArticleType.All])
@@ -317,12 +336,13 @@ def test_without_its_reddit_account_the_bot_names_the_settings_not_their_values(
 def test_a_post_holds_the_list_then_the_article_with_its_sites_flair(monkeypatch):
     reddit = fake_reddit()
     monkeypatch.setattr(reddit_helper, "connect_to_reddit", lambda: reddit)
-    url = reddit_helper.post_to_reddit("3 Owl Facts", "1. A\n2. B\n3. C\n", "https://screenrant.com/owls/",
+    made = reddit_helper.post_to_reddit("3 Owl Facts", "1. A\n2. B\n3. C\n", "https://screenrant.com/owls/",
                                        ArticleType.Screen_Rant)
     [post] = reddit.submitted
     assert (post.title, post.selftext) == ("3 Owl Facts", "1. A\n2. B\n3. C\n\n[Link to article](https://screenrant.com/owls/)")
     assert post.flair == "Screen Rant"  # what the order of sites reads back
-    assert url == "https://www.reddit.com/r/buzzfeedbot/comments/new/"
+    assert made.reddit_url == "https://www.reddit.com/r/buzzfeedbot/comments/new/"
+    assert (made.reddit_id, made.site, made.score, made.comments) == ("new", "Screen Rant", 1, 0)
 
 
 def test_an_error_goes_to_the_moderator(monkeypatch):

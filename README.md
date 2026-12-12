@@ -11,10 +11,15 @@ latest sweeps: what each posted, or why it didn't.
 
 ## How it runs
 
-Each **sweep** goes through the sites in turn, starting with the one posted from least
-recently (the flairs of the subreddit's latest posts say which), and stops at the first
-that has a list article not posted yet. It reads the subreddit's latest 100 posts once, at
-the start, and never opens an article one of them already links to. Which sites are read,
+Each **sweep** goes through the sites in turn and stops at the first that has a list
+article not posted yet. It reads the subreddit's latest 100 posts once, at the start, and
+never opens an article one of them already links to. Those posts also set the order: each
+site gets a share of the turns that grows with the upvotes and comments its posts earned
+(those older than a day, the flairs saying which site's), and keeps at least 10%; the site
+furthest behind its share of the latest 20 posts goes first. With no engagement to go by,
+the sites simply take turns (`server/bot/helpers/engagement.py`). Each sweep keeps what it
+read of the bot's posts, and the page shows each site's share and averages, the best posts,
+and each post's upvotes and comments under its sweep. Which sites are read,
 their archive pages (BuzzFeed's RSS feed) and the words that keep an article out are in `server/bot/config.py`.
 
 The API sweeps on a **schedule** (`server/services/scheduler.py`): a thread in the API's

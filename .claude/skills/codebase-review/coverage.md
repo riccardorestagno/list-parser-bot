@@ -13,7 +13,7 @@ Mechanical sweeps: `98f42e6` (#30). Left out of the diffs, as is every PR whose 
 | Request path | `server/main.py` `server/settings.py` `server/db/session.py` `server/api/auth.py` `server/api/errors.py` `server/services/auth.py` `server/services/errors.py` | `b36b2e7` | 2026-11-30 | |
 | Background work | `server/services/scheduler.py` `server/services/sweep.py` `server/bot/controller.py` | `b36b2e7` | 2026-11-30 | |
 | Outside calls | `server/bot/helpers/` `server/bot/parsers/` `server/bot/config.py` | `b36b2e7` | 2026-11-30 | |
-| Record of sweeps | `server/services/runs.py` `server/services/status.py` `server/db/` | `b36b2e7` | 2026-11-30 | |
+| Record of sweeps | `server/services/runs.py` `server/services/status.py` `server/services/engagement.py` `server/db/` | `b36b2e7` | 2026-11-30 | |
 | Client core | `client/src/App.tsx` `client/src/main.tsx` `client/src/utils/` | `b36b2e7` | 2026-11-30 | |
 | Client screens | `client/src/` | `b36b2e7` | 2026-11-30 | |
 | CI and deploy | `.github/` `deploy/` `server/dev/package.py` | `b36b2e7` | 2026-11-30 | |

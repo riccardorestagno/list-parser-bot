@@ -7,6 +7,9 @@ export interface PostedArticle {
   title: string;
   article_url: string;
   reddit_url: string | null;
+  /** As the latest sweep read the post (less the bot's own upvote); null until one has */
+  upvotes: number | null;
+  comments: number | null;
 }
 
 /** A site a sweep couldn't search to the end (the server's schemas/run.py: SiteError) */
@@ -56,4 +59,39 @@ export interface BotStatus {
   /** Cleared by the next sweep that finds the site working */
   site_problems: SiteProblem[];
   schedule: Schedule;
+}
+
+/** How one site's posts do (the server's schemas/engagement.py) */
+export interface SiteEngagement {
+  site: string;
+  /** Its share of the turns, 0 to 1 */
+  share: number;
+  /** Among the subreddit's latest posts, as many as a sweep reads */
+  posts: number;
+  /** Those old enough to count towards its averages and its share */
+  settled_posts: number;
+  /** Over the settled posts; null without any */
+  average_upvotes: number | null;
+  average_comments: number | null;
+}
+
+export interface PostEngagement {
+  site: string;
+  title: string;
+  reddit_url: string;
+  /** UTC, ISO 8601 */
+  posted_at: string;
+  upvotes: number;
+  comments: number;
+}
+
+export interface Engagement {
+  /** In the order the next sweep searches them */
+  sites: SiteEngagement[];
+  /** The posts that earned the most, best first */
+  top_posts: PostEngagement[];
+  /** When a sweep last read the posts; null before any did */
+  checked_at: string | null;
+  /** How old a post must be to count */
+  settled_hours: number;
 }

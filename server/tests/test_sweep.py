@@ -1,4 +1,7 @@
-"""A sweep as the server records it: what was posted, found or failed, and when the moderator hears."""
+"""A sweep as the server records it: what was posted, found or failed, the engagement it read, and when the moderator
+hears."""
+import sqlite3
+from datetime import timedelta
 from types import SimpleNamespace
 
 import prawcore
@@ -7,8 +10,8 @@ import requests
 
 import services.sweep as sweep_module
 from bot.controller import NoArticlesFound
-from bot.helpers.post import Post, SiteSearch
-from services import runs
+from bot.helpers.post import Post, RedditPost, SiteSearch
+from services import engagement, runs
 from services.sweep import run_sweep
 
 POST = Post("Cracked", "10 Facts About Owls", "https://www.cracked.com/owls",
@@ -23,10 +26,11 @@ def messages(monkeypatch):
     return sent
 
 
-def sweeping(monkeypatch, outcome, names=("Cracked", "BuzzFeed"), failing=None):
-    """The bot searching these sites (``failing`` maps a site to the error that stopped it), then posting, finding
-    nothing, or raising."""
-    def fake_sweep(create_post=True, sites=None):
+def sweeping(monkeypatch, outcome, names=("Cracked", "BuzzFeed"), failing=None, read=()):
+    """The bot reading these posts of the subreddit's, searching these sites (``failing`` maps a site to the error
+    that stopped it), then posting, finding nothing, or raising."""
+    def fake_sweep(create_post=True, sites=None, posts=None):
+        posts.extend(read)
         sites.extend(SiteSearch(name, (failing or {}).get(name)) for name in names)
         if isinstance(outcome, Exception):
             raise outcome
@@ -49,7 +53,8 @@ def test_a_post_is_recorded(no_runs, monkeypatch, messages):
     run = runs.get_run(run_sweep())
     assert run["status"] == "posted"
     assert run["post"] == {"site": "Cracked", "title": "10 Facts About Owls",
-                           "article_url": "https://www.cracked.com/owls", "reddit_url": POST.reddit_url}
+                           "article_url": "https://www.cracked.com/owls", "reddit_url": POST.reddit_url,
+                           "upvotes": None, "comments": None}  # until a sweep reads the post
     assert run["sites_searched"] == ["Cracked", "BuzzFeed"]
     assert run["finished_at"] is not None
     assert messages == []
@@ -203,3 +208,24 @@ def test_a_message_too_long_for_reddit_keeps_who_failed_and_the_error(monkeypatc
     assert len(message) <= sweep_module.MESSAGE_LIMIT
     assert message.startswith("Cracked failed: ValueError")
     assert message.endswith("ValueError: The page changed")
+
+
+def read_post(reddit_id: str, comments: int) -> RedditPost:
+    return RedditPost(reddit_id, "Cracked", "10 Facts About Owls",
+                      f"https://www.reddit.com/r/buzzfeedbot/comments/{reddit_id}/",
+                      runs.utc_now() - timedelta(days=2), 1, comments)
+
+
+@pytest.mark.parametrize("outcome", [POST, None, ValueError("The page changed"), reddit_error(503)])
+def test_the_posts_a_sweep_read_are_kept_however_it_ends(no_runs, no_posts, monkeypatch, messages, outcome):
+    sweeping(monkeypatch, outcome, read=[read_post("a", 3)])
+    run_sweep()
+    assert [post.reddit_id for post in engagement.latest_posts(10)[0]] == ["a"]
+
+
+def test_engagement_that_cant_be_kept_leaves_the_run_recorded(no_runs, monkeypatch, messages):
+    def locked(posts):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(engagement, "record_posts", locked)
+    sweeping(monkeypatch, POST, read=[read_post("a", 3)])
+    assert runs.get_run(run_sweep())["status"] == "posted"
