@@ -13,10 +13,10 @@ lazy import prawcore
 lazy import requests
 
 lazy from bot.controller import NoArticlesFound, sweep
-from bot.helpers.post import SiteSearch
+from bot.helpers.post import RedditPost, SiteSearch
 lazy from bot.helpers.reddit import send_error_message
 from schemas.enums import RunStatus
-from services import runs
+from services import engagement, runs
 
 log = logging.getLogger(__name__)
 
@@ -112,22 +112,34 @@ def tell_moderator(run_id: int, sites: list[SiteSearch], error: Exception | None
                                      for who, problem in news))
 
 
+def record_engagement(posts: list[RedditPost]) -> None:
+    """Keep the engagement the sweep read, after its run is recorded: failing to doesn't touch the run's record."""
+    try:
+        engagement.record_posts(posts)
+    except Exception:
+        log.exception("Couldn't record the engagement of the subreddit's posts")
+
+
 def run_sweep() -> int:
-    """Search the sites, post the first new list article found, and record how it went. Returns the run's id."""
+    """Search the sites, post the first new list article found, and record how it went, and the engagement of the
+    subreddit's latest posts. Returns the run's id."""
     run_id = runs.start_run()
     # The sweep adds each site as it goes, so a sweep Reddit cuts short still shows how far it got
     sites: list[SiteSearch] = []
+    posts: list[RedditPost] = []
     try:
-        found = sweep(sites=sites)
+        found = sweep(sites=sites, posts=posts)
     except Exception as error:
         temporary = is_temporary(error)
         runs.finish_run(run_id, RunStatus.UNREACHABLE if temporary else RunStatus.FAILED,
                         [search.site for search in sites], site_errors=site_errors(sites), error=describe(error),
                         error_details=error_details(sites, None if temporary else error))
+        record_engagement(posts)
         tell_moderator(run_id, sites, None if temporary else error)
         return run_id
 
     runs.finish_run(run_id, RunStatus.POSTED if found else ending(sites), [search.site for search in sites],
                     post=found or None, site_errors=site_errors(sites), error_details=error_details(sites))
+    record_engagement(posts)
     tell_moderator(run_id, sites)
     return run_id

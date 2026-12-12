@@ -12,6 +12,12 @@ active_parsers = {
     ArticleType.Screen_Rant: True,
 }
 
+
+def active_sites() -> list[str]:
+    """The sites switched on, by their names as the posts' flairs."""
+    return [convert_enum_to_string(site) for site, active in active_parsers.items() if active]
+
+
 # Archive links
 business_insider_article_archive_link = "http://www.businessinsider.com/latest"
 # BuzzFeed's is its RSS feed (the Canadian edition's, the one known to answer), read by bot/parsers/buzzfeed.py
@@ -38,3 +44,14 @@ pause_before_each_article = 1
 # The subreddit's newest posts, read once per sweep: an article linked from one was posted before, and their flairs
 # set the order the sites are searched in. Reddit gives up to 100 in one request
 post_previously_made_search_limit = 100
+
+# How the sites take turns (bot/helpers/engagement.py). A post counts towards its site's engagement once it's this many
+# hours old: by then it has had most of the upvotes and comments it will get
+engagement_settled_hours = 24
+# A site's average engagement is pulled towards the subreddit's by this many posts' worth, so two or three lucky posts
+# don't take the turns over
+engagement_prior_posts = 3
+# The share of turns each site keeps however its posts do: a quiet site is still tried, and its numbers stay current
+min_site_share = 0.1
+# The latest posts counted against each site's share of the turns
+site_turns_window = 20

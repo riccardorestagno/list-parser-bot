@@ -59,7 +59,7 @@ gh api 'repos/riccardorestagno/list-parser-bot/pulls/<number>/files' --jq '.[].f
    1. **Request path**, what every request goes through: `server/main.py` (it also starts and stops the scheduler), `settings.py`, `db/session.py`, `api/auth.py`, `api/errors.py`, `services/auth.py`.
    2. **Background work**, what runs without a request: `services/scheduler.py` (its thread), `services/sweep.py`, `bot/controller.py`.
    3. **Outside calls**, what reaches outside: `bot/helpers/reddit.py`, `bot/helpers/list_validation_methods.py` (the session every page goes through), each module of `bot/parsers/`, `bot/config.py` (limits and pauses).
-   4. **Record of sweeps**: `services/runs.py`, `services/status.py`, `db/migrations.py`.
+   4. **Record of sweeps**: `services/runs.py`, `services/status.py`, `services/engagement.py` (the posts' engagement each sweep read), `db/migrations.py`.
    5. **Client core**: `client/src/App.tsx`, `utils/api.ts`, `utils/auth.ts`, `utils/format.ts`; then **client screens**, `features/`.
    6. **CI and deploy**: `.github/workflows/`, `deploy/azure/`, `server/dev/package.py` (it builds the zip production runs).
    7. **Other server code**, about 2k tokens: `api/routes/`, `schemas/`, `dev/sweep.py` (the sweep run by hand, which posts without `--dry-run`).

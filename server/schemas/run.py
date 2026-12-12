@@ -8,6 +8,9 @@ class PostedArticle(BaseModel):
     title: str
     article_url: str
     reddit_url: str | None = None
+    # As the latest sweep read the post; None until one has (and on a sweep that only looked)
+    upvotes: int | None = None
+    comments: int | None = None
 
 
 class SiteError(BaseModel):

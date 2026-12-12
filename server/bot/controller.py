@@ -4,14 +4,16 @@ Each site is searched on its own: one that fails (its page changed, it blocks th
 that site and the next one is searched. Reddit failing ends the sweep, since nothing could be checked or posted.
 """
 import time
+from datetime import datetime, UTC
 
 import requests
 
 import bot.helpers.list_validation_methods as lvm
-from bot.config import active_parsers, pause_before_each_article
+from bot.config import active_sites, pause_before_each_article
+from bot.helpers.engagement import order_sites
 from bot.helpers.enums import *
-from bot.helpers.post import Post, SiteSearch
-from bot.helpers.reddit import connect_to_reddit, post_to_reddit, recent_posts
+from bot.helpers.post import Post, RedditPost, SiteSearch
+from bot.helpers.reddit import connect_to_reddit, post_to_reddit, read_post, recent_posts
 from bot.parsers import businessinsider, buzzfeed, cracked, screenrant
 
 # Each site's parser: find_articles() reads its archive, get_article_list_text(link, count) one article's list
@@ -34,21 +36,12 @@ def is_gone(error):
     return status is not None and 400 <= status < 500 and status != 429
 
 
-def get_ordered_article_parsers(latest_posts):
-    """The sites switched on, those that posted most recently last, by the flairs of the subreddit's latest posts
-    (newest first)."""
+def get_ordered_article_parsers(latest_posts: list[RedditPost], now: datetime | None = None):
+    """The sites switched on, in the order to search them: each takes turns as often as the engagement its posts earn
+    says (bot/helpers/engagement.py), by the subreddit's latest posts (newest first)."""
 
-    parsers = [website for website, active in active_parsers.items() if active]  # Get list of active parsers.
-
-    # Skip ordering of parsers list if one or fewer parsers are active.
-    if not len(parsers) > 1:
-        return parsers
-
-    for submission in reversed(latest_posts[:len(parsers) - 1]):
-        if submission.link_flair_text and string_in_enum_list(parsers, submission.link_flair_text):
-            parsers.append(parsers.pop(parsers.index(convert_string_to_articletype_enum(submission.link_flair_text))))
-
-    return parsers
+    order = order_sites(active_sites(), latest_posts, now or datetime.now(UTC))
+    return [convert_string_to_articletype_enum(site) for site in order]
 
 
 def find_new_list(website, posted_before):
@@ -85,13 +78,14 @@ def find_new_list(website, posted_before):
     return None
 
 
-def sweep(create_post=True, sites=None, websites=None):
+def sweep(create_post=True, sites=None, websites=None, posts=None):
     """
     Searches the sites in turn and posts the first new list article found. Returns the Post, or None when no site had
     one (``create_post=False`` finds without posting).
 
     Each site searched is added to ``sites`` as a SiteSearch, with the error that stopped it if one did, so a sweep
-    Reddit cuts short still says how far it got. ``websites`` searches only those, in that order. The schedule
+    Reddit cuts short still says how far it got. The subreddit's latest posts, as RedditPosts with their engagement,
+    are added to ``posts`` once read, and the post made, first. ``websites`` searches only those, in that order. The schedule
     (server/services/scheduler.py) runs one every so often, through server/services/sweep.py.
     """
 
@@ -100,8 +94,11 @@ def sweep(create_post=True, sites=None, websites=None):
         reddit = connect_to_reddit()
         # One request for the whole sweep: it orders the sites, and tells which articles were posted before
         latest_posts = recent_posts(reddit)
+        read = [read_post(submission) for submission in latest_posts]
+        if posts is not None:
+            posts.extend(read)
 
-        for website in websites or get_ordered_article_parsers(latest_posts):
+        for website in websites or get_ordered_article_parsers(read):
             website_name = convert_enum_to_string(website)
             try:
                 found = find_new_list(website, lambda link: lvm.post_previously_made(link, latest_posts))
@@ -113,8 +110,13 @@ def sweep(create_post=True, sites=None, websites=None):
             sites.append(SiteSearch(website_name))
             if found:
                 article, article_list_text = found
-                reddit_url = post_to_reddit(article.title, article_list_text, article.link, website, reddit) if create_post else None
-                return Post(website_name, article.title, article.link, reddit_url)
+                if not create_post:
+                    return Post(website_name, article.title, article.link)
+                made = post_to_reddit(article.title, article_list_text, article.link, website, reddit)
+                if posts is not None:
+                    # Newest first, as the listing gives them: the next sweep's order counts this post's turn
+                    posts.insert(0, made)
+                return Post(website_name, article.title, article.link, made.reddit_url)
 
         return None
     finally:

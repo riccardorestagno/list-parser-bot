@@ -61,3 +61,13 @@ export const formatEvery = (minutes: number): string => {
 /** "Cracked", "Cracked and BuzzFeed", "Cracked, BuzzFeed and Screen Rant" */
 export const listNames = (names: string[]): string =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+/** "1 upvote", "3 upvotes", "0 comments" */
+export const countOf = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+/** A share of the turns: "33%" */
+export const formatShare = (share: number): string => `${Math.round(share * 100)}%`;
+
+/** An average to one decimal, without a trailing ".0": "4", "2.5"; a dash with nothing to average */
+export const formatAverage = (value: number | null): string =>
+  value === null ? '—' : String(Math.round(value * 10) / 10);
