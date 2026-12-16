@@ -72,7 +72,26 @@ cd client && yarn build                # type-check + build; CI runs this
 - Before changing anything, list every file you'll need and read them in one pass, then make all the edits, then run the tests once.
 - Treat all work as a queue of todos: when the user proposes tweaks, changes or corrections, append them to the queue instead of interrupting the current item, and stop only when the whole queue is clear.
 - Mistakes are not your fault, so don't apologize: they point to a gap in these instruction files. Describe which instruction (or missing one) caused the mistake and suggest the fix.
-- On major changes, spin up a sub-agent with minimal context on a cheap model to review the changes with fresh eyes for possible problems.
+- On major changes, have the `reviewer` subagent, given only the diff and a paragraph of intent, review them with fresh eyes for possible problems.
+
+## Model & subagent delegation
+
+Work as the lead architect and reviewer: keep the hard reasoning in the main thread, and hand mechanical or noisy work to subagents to save context and quota.
+
+### Stay in the main thread
+- Architecture, multi-file refactors with shared state, and tricky debugging.
+- Quick, local edits (under ~20 lines) or changes to files already open in the context.
+- The final review of any code a subagent wrote, before reporting the work done.
+
+### Delegate to subagents (`.claude/agents/`)
+- **`scout` (Haiku):** open-ended searches, tracing call paths across files, reading long logs and test output, summarizing a module. Read-only.
+- **`worker` (Sonnet):** well-specified, self-contained work once the design is clear: unit tests, boilerplate, moving one file to an established pattern, running the build or test suites. Run workers side by side only on files that don't overlap.
+- **`reviewer` (Sonnet):** the fresh-eyes review of a finished change, for real bugs and risks. Read-only. Every "sub-agent review" a skill or this file asks for is this one.
+
+### Handoff and verification
+1. Subagents have no conversation history: give them the exact file paths, the interfaces and types involved, the rules from this file that apply, and the acceptance criteria.
+2. Never trust a subagent's summary of a code change: read the diff (`git diff`) and run the tests before wrapping up. Judge each thing `reviewer` reports against the code before acting on it.
+3. When a skill says how to use subagents, the skill wins (`codebase-review` does its own reading, for one).
 
 ## Git
 

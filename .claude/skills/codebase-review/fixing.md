@@ -13,7 +13,7 @@ For each branch:
 4. Add or extend a test for each fix that fails without it. Merging duplicates changes no behaviour: the tests that covered each copy must still pass untouched, and that is its test.
 5. Keep the skill current in the same branch (`SKILL.md`'s *Keeping this skill current*, which `CLAUDE.md` asks for): a fix of a new kind of problem adds its line to step 3 and, when code can find it, a check in `sweep.py`, run with `--only <check>` on the code from before the fix; a finding the user declined goes in step 4, with its sweep hits in `reviewed.txt`.
 6. Run what CI runs for what changed: `python -m pytest -q` for the server; `npx tsc --noEmit`, `yarn test --run` and `yarn build` for the client.
-7. For a branch that changes migrations, background work, posting, sign-in or access: have a sub-agent on a cheap model, given only the diff and one paragraph of intent, look for real bugs. Judge each thing it reports against the code before acting on it.
+7. For a branch that changes migrations, background work, posting, sign-in or access: have the `reviewer` subagent, given only the diff and one paragraph of intent, look for real bugs. Judge each thing it reports against the code before acting on it.
 8. Commit, push, and open the PR into `develop` with a title and description written as `done-message` writes them. No attribution lines. List under `### Notes` anything that changes behaviour, deletes data or runs at startup, and what moved between layers.
 
 Don't offer to watch the PRs.
