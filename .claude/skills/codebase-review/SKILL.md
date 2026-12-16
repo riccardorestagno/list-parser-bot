@@ -13,7 +13,7 @@ An argument narrows it (`/codebase-review server`; `server`, `client`, `ci`, `bo
 - Change nothing before the user says which findings to fix (step 5). Reading, running the tests and running throwaway scripts in the scratchpad are fine.
 - **Let code find the candidates; spend the reading on judging them.** `sweep.py`, beside this file, checks the whole codebase for each kind of problem in step 3 that code can find. Read around its hits first, then the rest as step 2 orders it.
 - Every finding is verified before it's reported (step 3). A finding that can't be verified is reported as suspected, with what would settle it, or dropped.
-- Don't spawn sub-agents to do the reading. The one sub-agent is the fresh-eyes review of the larger fixes (`fixing.md`), which `CLAUDE.md` asks for.
+- Don't spawn sub-agents to do the reading. Not even `scout`: judging a finding needs the code in this thread. The one sub-agent is `reviewer`, for the fresh-eyes review of the larger fixes (`fixing.md`), which `CLAUDE.md` asks for.
 - Never commit on `develop` or `main`. Branches come from the `create-feature-branch` skill's steps, PR text from `done-message`.
 - Never run a sweep of the bot without `--dry-run`, never post to Reddit, and never fetch the live websites in a loop: tests stub them, and a review reads the code.
 
