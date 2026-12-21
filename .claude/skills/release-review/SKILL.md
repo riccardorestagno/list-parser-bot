@@ -1,6 +1,6 @@
 ---
 name: release-review
-description: Review what a release would ship (origin/develop against origin/main) for critical bugs, security holes and data risks, verify each finding, ask which to fix, and fix those on a branch off develop. Reads the diff first and runs only the tests the changes reach. Use when the user asks to review a release, check develop before it goes to main, or look for what could go wrong in production with what's about to ship.
+description: Review what a release would ship (origin/develop against origin/main) for critical bugs, security holes and data risks, verify each finding, ask which to fix, and fix those on a branch off develop. Reads the diff first and runs only the tests the changes reach. Use when the user asks to review a release, check develop before it goes to main, or look for what could go wrong in production with what's about to ship. For the code as it stands, outside a release, use codebase-review instead.
 ---
 
 # Release Review
@@ -23,12 +23,12 @@ git fetch origin main develop
 git rev-parse --short origin/main        # <main>
 git rev-parse --short origin/develop     # <develop>
 git log --oneline origin/main..origin/develop
-git log --oneline origin/develop..origin/main
+git log --oneline --no-merges origin/develop..origin/main
 git diff --stat origin/main...origin/develop
 ```
 
 - **Nothing to release:** stop if `origin/main..origin/develop` is empty.
-- **A hotfix on main:** if `origin/develop..origin/main` isn't empty, say so at the top of the report.
+- **A hotfix on main:** if the `--no-merges` log of `origin/develop..origin/main` isn't empty, say so at the top of the report. Without `--no-merges` it always lists the merge commits of past releases, which aren't hotfixes.
 
 Review a throwaway worktree, so the user's working tree isn't touched. Put it in your scratchpad:
 
@@ -86,7 +86,7 @@ Report all four. Critical and High get the full entry below; Medium and Low one 
 
 ## 5. Report, then ask
 
-Write the report to `<scratchpad>/release-review-<develop>.md` and show it:
+Write the report to `<scratchpad>/release-review-<develop>.md`, and paste the whole report into your reply as well. The file is only a copy. The user reads the report in chat, so a link to the file or a list of headlines is not enough:
 
 ```markdown
 ### Release review: `<main>` → `<develop>`
@@ -103,7 +103,7 @@ Write the report to `<scratchpad>/release-review-<develop>.md` and show it:
 - <What someone must do around this release that no code change covers: a setting or secret to add, a one-time step, a hotfix to merge back into develop first>
 ```
 
-Ask which findings to fix (`F1`, `F2`, ...), with the AskUserQuestion tool, or in chat if it isn't available. If none, remove the worktree and stop.
+End that same reply by asking which findings to fix (`F1`, `F2`, ...), as its last line, and wait for the answer. Don't ask with the AskUserQuestion tool. Its dialog covers the reply, so the user would see only the findings' titles and not the report. If the answer is none, remove the worktree and stop.
 
 ---
 
