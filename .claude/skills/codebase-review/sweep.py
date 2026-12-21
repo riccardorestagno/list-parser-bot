@@ -1,6 +1,6 @@
 """Candidates for the codebase review, found by code rather than by reading.
 
-Each check is a kind of problem from SKILL.md's step 3. A hit prints as `path:line scope@hash: detail` under its
+Each check is a kind of problem from checklist.md. A hit prints as `path:line scope@hash: detail` under its
 check's name: it's a candidate to judge, not a finding. One judged fine goes in reviewed.txt as
 `path check scope@hash  why`, and stays quiet until its function changes (the hash is the function's code).
 
@@ -64,7 +64,7 @@ FIX = re.compile(r"\b(fix|race|leak|double|twice|wrong|broken|lost|stuck|stop|ke
 MECHANICAL = re.compile(r"^\W*mechanical sweep:", re.I | re.M)  # a sweep PR's Notes line (CLAUDE.md's Layering)
 NOT_REVIEWED = re.compile(r"(^|/)(tests|data)/|\.test\.|\.(md|json|lock|svg|png|ico|txt)$")
 
-KINDS = {  # name: the group of step 3 it belongs to
+KINDS = {  # name: the group of checklist.md it belongs to
     "unasked-post": "this repository", "secret-out": "this repository", "fetch-bypass": "this repository",
     "kept-connection": "this repository", "feed-as-html": "this repository", "random-seed": "this repository",
     "unanchored-number": "this repository",
