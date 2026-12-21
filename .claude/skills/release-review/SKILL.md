@@ -12,7 +12,7 @@ Reviews **`origin/develop`** against **`origin/main`** for what could go wrong i
 - Change no code before the user chooses what to fix (step 5).
 - Every finding is checked against a concrete path to failure before it's reported (step 4).
 
-**Values found in one command are written out in the next.** Each command runs in a new shell, so a variable set earlier (`$WT`, `$DEV`) is empty later, and `git diff $BASE HEAD` with an empty `$BASE` quietly shows something else. Below, `<main>`, `<develop>` and `<worktree>` stand for the values step 1 printed: type them in.
+**Values found in one command are written out in the next.** Each command runs in a new shell, so a variable set earlier is empty later, and a command given an empty one quietly shows something else. Below, `<main>`, `<develop>` and `<worktree>` stand for the values step 1 printed: type them in.
 
 ---
 
