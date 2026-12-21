@@ -72,7 +72,7 @@ cd client && yarn build                # type-check + build; CI runs this
 - Before changing anything, list every file you'll need and read them in one pass, then make all the edits, then run the tests once.
 - Treat all work as a queue of todos: when the user proposes tweaks, changes or corrections, append them to the queue instead of interrupting the current item, and stop only when the whole queue is clear.
 - Mistakes are not your fault, so don't apologize: they point to a gap in these instruction files. Describe which instruction (or missing one) caused the mistake and suggest the fix.
-- On major changes, have the `reviewer` subagent, given only the diff and a paragraph of intent, review them with fresh eyes for possible problems.
+- When a change touches posting, the schedule or background work, parsers, migrations, sign-in or access, or CI and deploys, have the `reviewer` subagent, given only the diff and a paragraph of intent, review it with fresh eyes once it's done. This is the one list of when to: the skills refer to it. Check other changes yourself, without a subagent.
 
 ## Model & subagent delegation
 
@@ -86,7 +86,7 @@ Work as the lead architect and reviewer: keep the hard reasoning in the main thr
 ### Delegate to subagents (`.claude/agents/`)
 - **`scout` (Haiku):** open-ended searches, tracing call paths across files, reading long logs and test output, summarizing a module. Read-only.
 - **`worker` (Sonnet):** well-specified, self-contained work once the design is clear: unit tests, boilerplate, moving one file to an established pattern, running the build or test suites. Run workers side by side only on files that don't overlap.
-- **`reviewer` (Sonnet):** the fresh-eyes review of a finished change, for real bugs and risks. Read-only. Every "sub-agent review" a skill or this file asks for is this one.
+- **`reviewer` (Opus):** the fresh-eyes review of a finished change of the kinds *Working style* lists, for real bugs and risks. Read-only. Every "sub-agent review" a skill or this file asks for is this one.
 
 ### Handoff and verification
 1. Subagents have no conversation history: give them the exact file paths, the interfaces and types involved, the rules from this file that apply, and the acceptance criteria.

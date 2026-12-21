@@ -114,7 +114,7 @@ Never merge the PRs, and don't offer to watch them for CI.
 
 ### When all targets are done
 
-When the changes are large or touch CI or deploys, spawn the `reviewer` subagent (or, in a repository without one, a read-only sub-agent on Sonnet), with only the branch names and a short list of what changed, to review all the branches with fresh eyes (CI conditions that skip needed steps, configs that could break the deploy, names left undefined by a lazy import, removed packages still imported). Check each finding yourself before acting on it: fix real ones on the same branch, and say which you dismissed and why.
+When a change is of the kinds `CLAUDE.md`'s *Working style* sends to the `reviewer` subagent, spawn it (or, in a repository without one, a read-only sub-agent on Opus), with only the names of the branches concerned and a short list of what changed, to review them with fresh eyes (CI conditions that skip needed steps, configs that could break the deploy, names left undefined by a lazy import, removed packages still imported). Check each finding yourself before acting on it: fix real ones on the same branch, and say which you dismissed and why.
 
 Finish with, per target: the PR link, each commit and its measured effect, and anything the user must do.
 
