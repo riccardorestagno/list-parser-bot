@@ -147,7 +147,7 @@ cd client && yarn test --run              # anything under client/ changed on ei
 cd client && yarn build                   # type-check; CI runs this
 ```
 
-Run the server's with its virtual environment (`server\venv\Scripts\python.exe` on Windows, `server/venv/bin/python` on Linux), or `python` in a cloud session once the requirements are installed.
+Run the server's with its virtual environment (`server\venv\Scripts\python.exe` on Windows, `server/venv/bin/python` on Linux), or, in a cloud session, that of the venv `CLAUDE.md`'s *Python 3.15* rules have you make: the session's own `python` is older and fails on the first `lazy import`.
 
 - If dependencies aren't installed (no venv, no `node_modules`), install them per the README, or say which checks couldn't run. Never call the merge verified without running them.
 - A failure after the merge: work out whose it is. If unsure, check `origin/develop` alone in a throwaway worktree (`git worktree add <scratch dir> origin/develop`, run the same check, then `git worktree remove <scratch dir>`). Failing on develop too → not the branch's, say so. Passing on both sides but failing merged → an interaction, and it goes in the report's list of changes.
