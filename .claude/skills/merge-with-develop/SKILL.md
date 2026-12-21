@@ -14,6 +14,7 @@ If the user passes an argument (e.g. `/merge-with-develop check only`), and it a
 ## 1. Check the branch
 
 ```bash
+git fetch origin                          # or the branch never shows as behind its own remote
 git branch --show-current
 git status --short
 git status -sb | head -n1
@@ -27,25 +28,27 @@ ls "$(git rev-parse --git-dir)" | grep -E '^(MERGE_HEAD|rebase-merge|rebase-appl
 - If `git status -sb` says the branch is **behind** its own remote (`origin/<branch>`), someone pushed to it. Stop and ask before going further, so the merge doesn't fork the branch.
 - **Uncommitted work** (staged, unstaged or untracked): tell the user, then put it aside and restore it after the merge with its staged/unstaged split intact:
   ```bash
-  git stash push --include-untracked -m "merge-with-develop: carry-over"
+  git stash push --include-untracked -m "merge-with-develop: carry-over <branch>"
+  git stash list --format='%H %gs'       # note the <sha> of that line
   # ... merge ...
-  git stash pop --index
+  git stash apply --index <sha>
+  git stash list --format='%gd %H'       # find the entry with that <sha>
+  git stash drop stash@{<n>}
   ```
-  It still counts as the branch's work in step 3. If `stash pop` conflicts, the stash is kept: never `git stash drop` or `git stash clear` until the work is back; report the files and resolve them with the user.
+  Every worktree of the repository shares the stash, so never `stash pop` the top entry: it may be another session's. The work still counts as the branch's in step 3. If `stash apply` conflicts, never `git stash drop` or `git stash clear` until the work is back; report the files and resolve them with the user.
 
 ## 2. Fetch develop and find where the branch started
 
 ```bash
 git fetch origin develop
-git merge-base HEAD origin/develop               # where the branch started: <base>
-git log --oneline <base>..origin/develop         # what develop gained since the branch started
-git log --oneline <base>..HEAD                   # the branch's own commits
+git log --oneline HEAD..origin/develop           # what develop gained since the branch started
+git log --oneline origin/develop..HEAD           # the branch's own commits
 ```
 
-**Type the commit `merge-base` printed wherever `$BASE` appears below.** Each command runs in a new shell, so a variable set in one is empty in the next, and `git diff --name-status $BASE HEAD` with an empty `$BASE` quietly lists the uncommitted changes instead of the branch's work.
+Below, `git diff` takes three dots: `origin/develop...HEAD` is what the branch changed since it started, `HEAD...origin/develop` what develop did. Run these before the merge in step 4; after it, they no longer show develop's side.
 
 - Always merge **`origin/develop`**, freshly fetched, never the local `develop` (it is usually stale). If the fetch fails, say so and stop rather than merging a stale `develop`.
-- If `$BASE..origin/develop` is empty, the branch already has all of develop. Say so and stop; there is nothing to merge or to judge.
+- If `HEAD..origin/develop` is empty, the branch already has all of develop. Say so and stop; there is nothing to merge or to judge.
 
 ## 3. Work out the impact, before merging
 
@@ -53,28 +56,28 @@ git log --oneline <base>..HEAD                   # the branch's own commits
 
 ```bash
 # This branch: its intent and its files (plus uncommitted work, if any)
-git log --format='--- %h %s%n%b' $BASE..HEAD
-git diff --name-status $BASE HEAD
+git log --format='--- %h %s%n%b' origin/develop..HEAD
+git diff --name-status origin/develop...HEAD
 git diff --name-status HEAD            # uncommitted, if step 1 found any
 
 # Develop: one squashed PR per commit, "Subject (#NN)" with bullets in the body
-git log --format='--- %h %s%n%b' $BASE..origin/develop
-git diff --name-status $BASE origin/develop
+git log --format='--- %h %s%n%b' HEAD..origin/develop
+git diff --name-status HEAD...origin/develop
 ```
 
-Read the branch's own diff (`git diff $BASE HEAD`, or file by file when it's large) until you can say in a sentence what the branch does. Do the same for each develop PR, from its body and, where the body is short or unclear, its diff (`git show <sha>`).
+Read the branch's own diff (`git diff origin/develop...HEAD`, or file by file when it's large) until you can say in a sentence what the branch does. Do the same for each develop PR, from its body and, where the body is short or unclear, its diff (`git show <sha>`).
 
 ### Same files
 
 ```bash
-comm -12 <(git diff --name-only $BASE HEAD | sort) <(git diff --name-only $BASE origin/develop | sort)
+comm -12 <(git diff --name-only origin/develop...HEAD | sort) <(git diff --name-only HEAD...origin/develop | sort)
 ```
 
 For each file in both lists, read both sides' changes to it:
 
 ```bash
-git diff $BASE HEAD -- <file>
-git diff $BASE origin/develop -- <file>
+git diff origin/develop...HEAD -- <file>
+git diff HEAD...origin/develop -- <file>
 ```
 
 Note whether they touch the same lines (a conflict to come), the same function or component (a likely interaction even without a conflict), or unrelated parts.
@@ -85,7 +88,7 @@ This is where clean merges break. Check both directions:
 
 - **Develop → branch.** List what develop renamed, removed, moved, or changed the signature, return value or behaviour of: functions, classes, React components and props, TypeScript types and fields, API endpoints and request/response models, database tables and columns, `ArticleType` values and `bot/config.py` settings, constants, test fixtures. Look for each one in the branch's work:
   ```bash
-  git grep -n '<old name>' HEAD -- $(git diff --name-only $BASE HEAD)
+  git grep -n '<old name>' HEAD -- $(git diff --name-only origin/develop...HEAD)
   ```
   Also look at the files the branch **added**: they were written against the old code.
 - **Branch → develop.** List what the branch renamed, removed or changed the signature of, and look for **new** uses of the old form that develop added:
@@ -147,7 +150,7 @@ cd client && yarn test --run              # anything under client/ changed on ei
 cd client && yarn build                   # type-check; CI runs this
 ```
 
-Run the server's with its virtual environment (`server\venv\Scripts\python.exe` on Windows, `server/venv/bin/python` on Linux), or `python` in a cloud session once the requirements are installed.
+Run the server's with its virtual environment (`server\venv\Scripts\python.exe` on Windows, `server/venv/bin/python` on Linux), or, in a cloud session, that of the venv `CLAUDE.md`'s *Python 3.15* rules have you make: the session's own `python` is older and fails on the first `lazy import`.
 
 - If dependencies aren't installed (no venv, no `node_modules`), install them per the README, or say which checks couldn't run. Never call the merge verified without running them.
 - A failure after the merge: work out whose it is. If unsure, check `origin/develop` alone in a throwaway worktree (`git worktree add <scratch dir> origin/develop`, run the same check, then `git worktree remove <scratch dir>`). Failing on develop too → not the branch's, say so. Passing on both sides but failing merged → an interaction, and it goes in the report's list of changes.

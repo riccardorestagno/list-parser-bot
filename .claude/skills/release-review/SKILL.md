@@ -1,6 +1,6 @@
 ---
 name: release-review
-description: Review what a release would ship (origin/develop against origin/main) for critical bugs, security holes and data risks, verify each finding, ask which to fix, and fix those on a branch off develop. Reads the diff first and runs only the tests the changes reach. Use when the user asks to review a release, check develop before it goes to main, or look for what could go wrong in production with what's about to ship.
+description: Review what a release would ship (origin/develop against origin/main) for critical bugs, security holes and data risks, verify each finding, ask which to fix, and fix those on a branch off develop. Reads the diff first and runs only the tests the changes reach. Use when the user asks to review a release, check develop before it goes to main, or look for what could go wrong in production with what's about to ship. For the code as it stands, outside a release, use codebase-review instead.
 ---
 
 # Release Review
@@ -12,7 +12,7 @@ Reviews **`origin/develop`** against **`origin/main`** for what could go wrong i
 - Change no code before the user chooses what to fix (step 5).
 - Every finding is checked against a concrete path to failure before it's reported (step 4).
 
-**Values found in one command are written out in the next.** Each command runs in a new shell, so a variable set earlier (`$WT`, `$DEV`) is empty later, and `git diff $BASE HEAD` with an empty `$BASE` quietly shows something else. Below, `<main>`, `<develop>` and `<worktree>` stand for the values step 1 printed: type them in.
+**Values found in one command are written out in the next.** Each command runs in a new shell, so a variable set earlier is empty later, and a command given an empty one quietly shows something else. Below, `<main>`, `<develop>` and `<worktree>` stand for the values step 1 printed: type them in.
 
 ---
 
@@ -23,12 +23,12 @@ git fetch origin main develop
 git rev-parse --short origin/main        # <main>
 git rev-parse --short origin/develop     # <develop>
 git log --oneline origin/main..origin/develop
-git log --oneline origin/develop..origin/main
+git log --oneline --no-merges origin/develop..origin/main
 git diff --stat origin/main...origin/develop
 ```
 
 - **Nothing to release:** stop if `origin/main..origin/develop` is empty.
-- **A hotfix on main:** if `origin/develop..origin/main` isn't empty, say so at the top of the report.
+- **A hotfix on main:** if the `--no-merges` log of `origin/develop..origin/main` isn't empty, say so at the top of the report. Without `--no-merges` it always lists the merge commits of past releases, which aren't hotfixes.
 
 Review a throwaway worktree, so the user's working tree isn't touched. Put it in your scratchpad:
 
@@ -64,7 +64,7 @@ cd <worktree>/client && yarn install --frozen-lockfile && yarn test --run <chang
 ```
 
 - Test modules are in `server/tests/`, named for the route or service they cover.
-- `<python>` is the main clone's virtual environment: `server\venv\Scripts\python.exe` on Windows, `server/venv/bin/python` on Linux. In a cloud session there is none: use `python` after `pip install -r requirements.txt pytest`.
+- `<python>` is the main clone's virtual environment: `server\venv\Scripts\python.exe` on Windows, `server/venv/bin/python` on Linux. In a cloud session there is none: make one as `CLAUDE.md`'s *Python 3.15* rules say and use its Python. The session's own `python` is older and fails on the first `lazy import`.
 - If a check can't run, say which and why. Don't call it passing.
 
 A failing test or a build that breaks is a **Critical** finding.
@@ -86,7 +86,7 @@ Report all four. Critical and High get the full entry below; Medium and Low one 
 
 ## 5. Report, then ask
 
-Write the report to `<scratchpad>/release-review-<develop>.md` and show it:
+Write the report to `<scratchpad>/release-review-<develop>.md`, and paste the whole report into your reply as well. The file is only a copy. The user reads the report in chat, so a link to the file or a list of headlines is not enough:
 
 ```markdown
 ### Release review: `<main>` → `<develop>`
@@ -103,19 +103,14 @@ Write the report to `<scratchpad>/release-review-<develop>.md` and show it:
 - <What someone must do around this release that no code change covers: a setting or secret to add, a one-time step, a hotfix to merge back into develop first>
 ```
 
-Ask which findings to fix (`F1`, `F2`, ...), with the AskUserQuestion tool, or in chat if it isn't available. If none, remove the worktree and stop.
+End that same reply by asking which findings to fix (`F1`, `F2`, ...), as its last line, and wait for the answer. Don't ask with the AskUserQuestion tool. Its dialog covers the reply, so the user would see only the findings' titles and not the report. If the answer is none, remove the worktree and stop.
 
 ---
 
 ## 6. Fix what was chosen
 
 1. Check `origin/develop` is still at `<develop>` (`git fetch origin develop`). If it moved, say so and review what's new before fixing.
-2. Create the branch as the `create-feature-branch` skill does, named for what it fixes (`feature/fix-<what>`), never by hand with `git checkout -b`:
-   ```bash
-   git switch --no-track -c feature/fix-<what> origin/develop
-   git config branch.feature/fix-<what>.remote origin
-   git config branch.feature/fix-<what>.merge refs/heads/feature/fix-<what>
-   ```
+2. Create the branch with the `create-feature-branch` skill, named for what it fixes (`fix-<what>`).
 3. Make the smallest fix for each chosen finding, **one commit per finding**, each with a test that fails without it.
 4. Run the tests of what was touched again.
 5. Remove the worktree: `git worktree remove --force <worktree>`.

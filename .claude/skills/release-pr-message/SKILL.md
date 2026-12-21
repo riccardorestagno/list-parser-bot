@@ -16,13 +16,13 @@ Always compare the remote branches, freshly fetched, not the local ones:
 ```bash
 git fetch origin main develop
 git log --oneline origin/main..origin/develop     # what the release ships
-git log --oneline origin/develop..origin/main     # on main but not develop
+git log --oneline --no-merges origin/develop..origin/main     # on main but not develop
 git log --format='--- %h %s%n%b' origin/main..origin/develop
 git diff --stat origin/main...origin/develop
 ```
 
 - If `origin/main..origin/develop` is empty, say there is nothing to release and stop.
-- If `origin/develop..origin/main` is not empty, `main` has commits `develop` lacks (usually a `hotfix/`). Say so at the top. `main` should be merged into `develop` before releasing, otherwise the release PR can conflict or undo the fix.
+- If the `--no-merges` log of `origin/develop..origin/main` is not empty (without that option it always lists past releases' merge commits), `main` has commits `develop` lacks (usually a `hotfix/`). Say so at the top. `main` should be merged into `develop` before releasing, otherwise the release PR can conflict or undo the fix.
 - Each commit on `develop` is normally one squashed feature PR (`Subject (#NN)`) with its bullets in the body. Build the summary from those bodies, and read the diff of a file whenever a body is missing or unclear.
 - Look specifically for changes that matter when they reach production, and read their diff:
   - `.github/workflows/`: deploy or CI behaviour
@@ -96,4 +96,4 @@ release:major
 - Merge with a merge commit, not a squash.
 ```
 
-If the user then asks for the PR to be opened, a major release needs `--label release:major` on `gh pr create` (or `gh pr edit <n> --add-label release:major` on an open one). In a cloud session there is no `gh`: open it with the GitHub tools, and tell the user to add the label if those can't.
+If the user then asks for the PR to be opened, a major release needs `--label release:major` on `gh pr create` (or `gh pr edit <n> --add-label release:major` on an open one). The label must exist first: check with `gh api repos/<owner>/<repo>/labels/release:major`, and if it answers 404, create it with `gh api repos/<owner>/<repo>/labels -f name=release:major`. In a cloud session `gh pr` is refused but `gh api` works: open it with `gh api repos/<owner>/<repo>/pulls -f title=… -f head=develop -f base=main -F body=@<file>`, then add the label with `gh api repos/<owner>/<repo>/issues/<n>/labels -f 'labels[]=release:major'`.
