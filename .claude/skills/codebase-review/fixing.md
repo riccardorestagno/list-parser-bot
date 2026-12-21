@@ -7,7 +7,7 @@ Step 7 of `SKILL.md`, read once the user has said which findings to fix.
 **Group the fixes into branches so that no two branches touch the same file**, tests included. Fixes that share a file go together; small unrelated ones can share one branch. Independent branches merge in any order and are reviewed one at a time. Typical groups here: the scheduler and sweep, the parsers, the record of runs, the client. `coverage.md` and `reviewed.txt` (step 6) go in the first branch, unless they already went in a PR of their own.
 
 For each branch:
-1. Create it as the `create-feature-branch` skill does: `git switch --no-track -c feature/<desc> origin/develop`, then the two `git config` lines.
+1. Create it with the `create-feature-branch` skill, named for what it fixes.
 2. List every file the group needs, read them in one pass, make the edits, then run the tests once (`CLAUDE.md`'s *Working style*).
 3. Follow the conventions that apply: a new column is an `ALTER` in `run_migrations` (`db/migrations.py`) with a default that suits the rows already there; a unique index on rows that weren't always unique first removes the doubles there, or the server won't start; a parser fix keeps its article links exactly as they were. Bring what you touch in line with *Layering*.
 4. Add or extend a test for each fix that fails without it. Merging duplicates changes no behaviour: the tests that covered each copy must still pass untouched, and that is its test.

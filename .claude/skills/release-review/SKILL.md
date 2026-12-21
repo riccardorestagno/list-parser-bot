@@ -110,12 +110,7 @@ Ask which findings to fix (`F1`, `F2`, ...), with the AskUserQuestion tool, or i
 ## 6. Fix what was chosen
 
 1. Check `origin/develop` is still at `<develop>` (`git fetch origin develop`). If it moved, say so and review what's new before fixing.
-2. Create the branch as the `create-feature-branch` skill does, named for what it fixes (`feature/fix-<what>`), never by hand with `git checkout -b`:
-   ```bash
-   git switch --no-track -c feature/fix-<what> origin/develop
-   git config branch.feature/fix-<what>.remote origin
-   git config branch.feature/fix-<what>.merge refs/heads/feature/fix-<what>
-   ```
+2. Create the branch with the `create-feature-branch` skill, named for what it fixes (`fix-<what>`).
 3. Make the smallest fix for each chosen finding, **one commit per finding**, each with a test that fails without it.
 4. Run the tests of what was touched again.
 5. Remove the worktree: `git worktree remove --force <worktree>`.
