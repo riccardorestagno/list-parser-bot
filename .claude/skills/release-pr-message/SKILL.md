@@ -33,6 +33,25 @@ git diff --stat origin/main...origin/develop
   - the schedule (`services/scheduler.py`, `LISTBOT_SCHEDULE_ENABLED`, `LISTBOT_SWEEP_MINUTES`): how often production posts
   - anything the README says must be done by hand
 
+### Was it reviewed?
+
+`release-review` leaves a `release-review` status on the commit it reviewed, on GitHub. This finds the latest one among the commits the release ships:
+
+```bash
+for sha in $(git rev-list origin/main..origin/develop); do
+  review=$(gh api "repos/riccardorestagno/list-parser-bot/commits/$sha/statuses?per_page=100" --jq '[.[] | select(.context == "release-review")][0] // empty | "\(.created_at[:10]) \(.description)"') || { echo "GitHub didn't answer: unknown"; break; }
+  if [ -n "$review" ]; then echo "$sha $review"; git log --oneline "$sha..origin/develop"; break; fi
+done     # the reviewed commit, then what was merged since; nothing at all: no review
+```
+
+Say which it is at the top of the answer, before the title:
+- **Reviewed, nothing merged since:** one line, with the commit.
+- **Reviewed, then more merged:** list what came after. The review's own fixes were reviewed as they were made; anything else wasn't.
+- **No review on record:** warn that this release hasn't been reviewed, with its size (commits, changed lines) and whether it touches posting, the schedule, sign-in or migrations, and suggest running `release-review` first.
+- **GitHub didn't answer:** say that you couldn't tell, not that there was no review.
+
+It's a warning, not a stop: write the message all the same. When the user asked for the PR to be opened too and the release has no review, give the warning before opening it. Leave the review out of the PR's own text.
+
 ## 2. Work out the version
 
 Merging the PR deploys `main`, and the deploy workflow tags it as the next version (README, *Branches and releases*): a release from `develop` raises the minor number, and a PR labelled `release:major` raises the major one.
@@ -67,7 +86,7 @@ git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1   # none yet
 
 ## 4. Output format
 
-Start with one line saying how many commits `develop` is ahead of `main` and behind it. Then:
+Start with one line saying how many commits `develop` is ahead of `main` and behind it, and one saying whether the release was reviewed (step 1). Then:
 
 **PR title**
 ```text
