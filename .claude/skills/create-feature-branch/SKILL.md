@@ -5,87 +5,38 @@ description: Create a new feature branch named feature/<short-description> based
 
 # Create Feature Branch
 
-Creates `feature/<short-description>` from the latest **`origin/develop`** and moves the current uncommitted work onto it.
+`new_branch.py`, beside this file, creates `feature/<short-description>` from the latest **`origin/develop`** and moves the current uncommitted work onto it. What's left to you is the name, and the questions it may raise.
 
-**Feature branches always start from `develop`, never from `main`.** `main` is the release branch that deploys to Azure; work goes into `develop` first through pull requests. Do this whatever branch is checked out when the skill runs, including `main`.
+**Feature branches always start from `develop`, never from `main`**, whatever is checked out. `main` is the release branch that deploys to Azure; work goes into `develop` first through pull requests.
 
-If the user passes an argument (e.g. `/create-feature-branch polygon parser fix`), use it as the description instead of deriving one — still normalize it per step 2.
+## 1. Choose the name
 
-## 1. Inspect the changes
+If the user passes an argument (e.g. `/create-feature-branch polygon parser fix`), use it. Otherwise read the **staged** changes (`git diff --cached --stat`, then the most significant files), or the unstaged and untracked ones when nothing is staged. With no changes at all, as when the branch is made before the work starts, name it from the task at hand; ask the user only when there's no task to name it from.
 
-Run these to understand the current state:
+2 to 5 words, lowercase and joined by hyphens, 40 characters at most, saying *what the change does*: `polygon-parser-fix`, `sweep-history-filters`, not `updates` or `changes`.
 
-```bash
-git status --short
-git branch --show-current
-git diff --cached --stat
-git diff --cached
-```
-
-- Derive the description from the **staged** changes (`git diff --cached`). For large diffs, read `--stat` first and sample the most significant files rather than the whole diff.
-- If nothing is staged, fall back to unstaged + untracked changes (`git diff --stat`, `git status --short`) and tell the user you did so.
-- If there are no changes at all, as when the branch is made before the work starts, name it from the task at hand: what the user asked for, or what you're about to change. Ask the user for a description only when there's no task to name it from.
-- **Commits don't come along.** Only uncommitted work moves to the new branch. If the current branch has commits `develop` doesn't (`git log --oneline origin/develop..HEAD`, after the fetch in step 3), and it isn't `develop` or `main`, tell the user they stay on that branch and ask whether that's what they want before going on.
-
-## 2. Build the branch name
-
-- Format: `feature/<short-description>`
-- `<short-description>`: 2–5 words, lowercase kebab-case, `[a-z0-9-]` only, max ~40 characters, describing *what the change does* (e.g. `feature/polygon-parser-fix`, `feature/sweep-history-filters`). Avoid generic names like `updates` or `changes`.
-- Check it doesn't already exist locally or on the remote:
-  ```bash
-  git show-ref --verify --quiet refs/heads/feature/<desc>
-  git ls-remote --exit-code --heads origin feature/<desc>
-  ```
-  If it exists, append a distinguishing word or `-2`.
-
-## 3. Create the branch off the latest develop, carrying changes over
-
-Always base on the most recent `develop` from the remote, not on `main` and not on whatever is checked out:
+## 2. Run the script
 
 ```bash
-git fetch origin develop
+python .claude/skills/create-feature-branch/new_branch.py <short-description> --repo "<repo>"
 ```
 
-Then stash everything (including untracked files), create the branch from `origin/develop`, and restore the work with its staged/unstaged split intact:
+`<repo>` is the absolute path of the checkout the session works in: its working directory, or the worktree's path when the session is in one. A worktree sits inside the main checkout, so give the path rather than relying on where the shell is; the script refuses a folder that isn't a checkout's own.
 
-```bash
-git stash push --include-untracked -m "create-feature-branch: carry-over"
-git switch --no-track -c feature/<desc> origin/develop
-git config branch.feature/<desc>.remote origin
-git config branch.feature/<desc>.merge refs/heads/feature/<desc>
-git stash pop --index
-```
+It checks everything first, then stashes the work, creates the branch, sets its upstream to its own `origin/feature/<short-description>` (never `develop`), restores the work with its staged and unstaged split, and asks git where a plain `git push` would go. It never commits or pushes.
 
-- **Never omit `--no-track`.** Without it, `git switch -c <branch> origin/develop` makes `origin/develop` the upstream, so the user's plain `git push` targets `develop` and the repo's `.githooks/pre-push` refuses it ("failed to push some refs").
-- The two `git config` lines make the upstream the branch's own `origin/feature/<desc>` without pushing anything. A plain `git push` then creates and updates that remote branch. Without them it fails with "has no upstream branch".
-- If `git fetch` fails (offline / no remote), use local `develop` instead of `origin/develop` and tell the user. Never fall back to `main`.
-- If there were no changes to stash, skip the stash/pop steps.
-- Do not push the branch unless the user asks.
+## 3. If it stops
 
-## 4. Handle conflicts on `stash pop`
+**"Nothing was changed"** (exit code 1): the checkout is as it was.
+- **The name is taken or not a valid one:** run it again with another (a distinguishing word, or `-2`).
+- **The current branch has its own commits:** only uncommitted work moves. Ask the user whether the commits stay on that branch, and if so add `--leave-commits`.
+- **The work conflicts with `develop`:** ask the user whether to go on and resolve it on the new branch, and if so add `--allow-conflicts`.
+- **An untracked file is in `develop` too:** compare the two, and ask the user before deleting or moving theirs.
 
-If the current branch diverged from `develop`, `git stash pop --index` may conflict. In that case:
+**The branch is created and conflicts are left** (exit code 3): resolve them with the user. The work is also safe in the stash commit it names. Until all of it is back, never drop that entry, and never run `git stash clear` or `git reset --hard`. Then drop that entry and no other: every worktree shares the stash.
 
-- The stash is **kept** (git does not drop it on conflict) — never run `git stash drop` or `git stash clear` until the work is fully restored.
-- Report the conflicting files (`git status --short`) to the user and ask whether to resolve them together or abort.
-- To abort: `git reset --hard` is destructive — confirm with the user first, then `git switch <original-branch>` and `git stash pop --index` to restore the original state.
-- If `--index` alone fails (staged state can't be reapplied cleanly) but a plain `git stash pop` would work, tell the user staging was lost and retry without `--index`.
+**Anything else:** stop and report what it printed. Don't redo its steps by hand.
 
-## 5. Check where it pushes
+## 4. Report
 
-```bash
-git config branch.feature/<desc>.merge
-git push --dry-run --porcelain
-```
-
-- The first must print `refs/heads/feature/<desc>`. `develop` or `main` means it was set up wrong; repeat the two `git config` lines from step 3.
-- The dry run must show `refs/heads/feature/<desc>:refs/heads/feature/<desc>` and send nothing. If it names `develop` or `main`, or errors, fix the upstream before reporting.
-
-## 6. Report
-
-Finish with a short summary:
-- The new branch name and that it's based on `origin/develop` (with the commit short SHA: `git rev-parse --short HEAD`).
-- That a plain `git push` publishes it to `origin/feature/<desc>`.
-- The branch the work was moved from.
-- `git status --short` output summary confirming the changes came across (staged vs unstaged counts).
-- Do not commit or push unless the user asks.
+In a few lines: the new branch and the commit it starts from, the branch the work came from, what came across, where a plain `git push` goes, and anything the script noted (an old local `develop`, staging that was lost). Don't commit or push unless the user asks.

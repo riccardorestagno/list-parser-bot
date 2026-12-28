@@ -1,6 +1,6 @@
 """Candidates for the codebase review, found by code rather than by reading.
 
-Each check is a kind of problem from SKILL.md's step 3. A hit prints as `path:line scope@hash: detail` under its
+Each check is a kind of problem from checklist.md. A hit prints as `path:line scope@hash: detail` under its
 check's name: it's a candidate to judge, not a finding. One judged fine goes in reviewed.txt as
 `path check scope@hash  why`, and stays quiet until its function changes (the hash is the function's code).
 
@@ -64,7 +64,7 @@ FIX = re.compile(r"\b(fix|race|leak|double|twice|wrong|broken|lost|stuck|stop|ke
 MECHANICAL = re.compile(r"^\W*mechanical sweep:", re.I | re.M)  # a sweep PR's Notes line (CLAUDE.md's Layering)
 NOT_REVIEWED = re.compile(r"(^|/)(tests|data)/|\.test\.|\.(md|json|lock|svg|png|ico|txt)$")
 
-KINDS = {  # name: the group of step 3 it belongs to
+KINDS = {  # name: the group of checklist.md it belongs to
     "unasked-post": "this repository", "secret-out": "this repository", "fetch-bypass": "this repository",
     "kept-connection": "this repository", "feed-as-html": "this repository", "random-seed": "this repository",
     "unanchored-number": "this repository",
@@ -239,6 +239,21 @@ def check_async_blocking(m: Module, blockers: dict[str, str]) -> list[Hit]:
     return hits
 
 
+def past_a_dry_run(function: ast.AST) -> set[int]:
+    """The nodes reached only when posting was asked for: what follows an `if not create_post:` (or `if dry_run:`)
+    that always leaves, in the same block."""
+    reached = set()
+    for node in [function, *own_nodes(function)]:
+        for block in (getattr(node, name, None) for name in ("body", "orelse", "finalbody")):
+            if not isinstance(block, list):  # a lambda's or a conditional expression's body is one node
+                continue
+            stop = next((i for i, s in enumerate(block) if isinstance(s, ast.If)
+                         and text(s.test) in {"not create_post", "dry_run"}
+                         and isinstance(s.body[-1], (ast.Return, ast.Raise, ast.Continue, ast.Break))), len(block))
+            reached.update(id(n) for s in block[stop + 1:] for n in ast.walk(s))
+    return reached
+
+
 def check_function_shapes(m: Module, committers: set[str]) -> list[Hit]:
     """The checks that look at the calls inside one function."""
     hits = []
@@ -265,9 +280,10 @@ def check_function_shapes(m: Module, committers: set[str]) -> list[Hit]:
                           None)
             if commit:
                 hits.append(m.hit(commit.lineno, "get-commits", f"GET route {name} commits: {text(commit)[:60]}"))
-        # Something posting to Reddit where nothing asked it to: the controller posts only under `if create_post`
+        # Something posting to Reddit where nothing asked it to: the controller posts only under `if create_post`, or
+        # past an `if not create_post: return`
         gated = {id(n) for g in own_nodes(function) if isinstance(g, (ast.If, ast.IfExp))
-                 and re.search(r"create_post|dry_run", text(g.test)) for n in ast.walk(g)}
+                 and re.search(r"create_post|dry_run", text(g.test)) for n in ast.walk(g)} | past_a_dry_run(function)
         for c in found:
             if callee(c) in POSTS and m.rel != REDDIT_HOME and id(c) not in gated:
                 hits.append(m.hit(c.lineno, "unasked-post", f"{text(c.func)}() with no create_post to stop it"))

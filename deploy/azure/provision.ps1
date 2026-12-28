@@ -134,6 +134,9 @@ $settings = [ordered]@{
     LISTBOT_API_DOCS               = "false"
     # The zip carries its packages (server/dev/package.py): Azure installs nothing
     SCM_DO_BUILD_DURING_DEPLOYMENT = "false"
+    # Seconds a start may take. When every app on the shared plan restarts together, one takes longer than
+    # the default 230, and Azure would stop it (tools-dashboard, docs/apps.md)
+    WEBSITES_CONTAINER_START_TIME_LIMIT = "1200"
     PYTHONPATH                     = $ApiPackages
     FORWARDED_ALLOW_IPS            = "*"
     TZ                             = "America/Toronto"

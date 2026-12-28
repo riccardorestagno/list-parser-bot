@@ -16,13 +16,13 @@ Always compare the remote branches, freshly fetched, not the local ones:
 ```bash
 git fetch origin main develop
 git log --oneline origin/main..origin/develop     # what the release ships
-git log --oneline origin/develop..origin/main     # on main but not develop
+git log --oneline --no-merges origin/develop..origin/main     # on main but not develop
 git log --format='--- %h %s%n%b' origin/main..origin/develop
 git diff --stat origin/main...origin/develop
 ```
 
 - If `origin/main..origin/develop` is empty, say there is nothing to release and stop.
-- If `origin/develop..origin/main` is not empty, `main` has commits `develop` lacks (usually a `hotfix/`). Say so at the top. `main` should be merged into `develop` before releasing, otherwise the release PR can conflict or undo the fix.
+- If the `--no-merges` log of `origin/develop..origin/main` is not empty (without that option it always lists past releases' merge commits), `main` has commits `develop` lacks (usually a `hotfix/`). Say so at the top. `main` should be merged into `develop` before releasing, otherwise the release PR can conflict or undo the fix.
 - Each commit on `develop` is normally one squashed feature PR (`Subject (#NN)`) with its bullets in the body. Build the summary from those bodies, and read the diff of a file whenever a body is missing or unclear.
 - Look specifically for changes that matter when they reach production, and read their diff:
   - `.github/workflows/`: deploy or CI behaviour
@@ -32,6 +32,25 @@ git diff --stat origin/main...origin/develop
   - `server/bot/config.py`: websites turned on or off, the subreddit
   - the schedule (`services/scheduler.py`, `LISTBOT_SCHEDULE_ENABLED`, `LISTBOT_SWEEP_MINUTES`): how often production posts
   - anything the README says must be done by hand
+
+### Was it reviewed?
+
+`release-review` leaves a `release-review` status on the commit it reviewed, on GitHub. This finds the latest one among the commits the release ships:
+
+```bash
+for sha in $(git rev-list origin/main..origin/develop); do
+  review=$(gh api "repos/riccardorestagno/list-parser-bot/commits/$sha/statuses?per_page=100" --jq '[.[] | select(.context == "release-review")][0] // empty | "\(.created_at[:10]) \(.description)"') || { echo "GitHub didn't answer: unknown"; break; }
+  if [ -n "$review" ]; then echo "$sha $review"; git log --oneline "$sha..origin/develop"; break; fi
+done     # the reviewed commit, then what was merged since; nothing at all: no review
+```
+
+Say which it is at the top of the answer, before the title:
+- **Reviewed, nothing merged since:** one line, with the commit.
+- **Reviewed, then more merged:** list what came after. The review's own fixes were reviewed as they were made; anything else wasn't.
+- **No review on record:** warn that this release hasn't been reviewed, with its size (commits, changed lines) and whether it touches posting, the schedule, sign-in or migrations, and suggest running `release-review` first.
+- **GitHub didn't answer:** say that you couldn't tell, not that there was no review.
+
+It's a warning, not a stop: write the message all the same. When the user asked for the PR to be opened too and the release has no review, give the warning before opening it. Leave the review out of the PR's own text.
 
 ## 2. Work out the version
 
@@ -67,7 +86,7 @@ git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1   # none yet
 
 ## 4. Output format
 
-Start with one line saying how many commits `develop` is ahead of `main` and behind it. Then:
+Start with one line saying how many commits `develop` is ahead of `main` and behind it, and one saying whether the release was reviewed (step 1). Then:
 
 **PR title**
 ```text
@@ -96,4 +115,4 @@ release:major
 - Merge with a merge commit, not a squash.
 ```
 
-If the user then asks for the PR to be opened, a major release needs `--label release:major` on `gh pr create` (or `gh pr edit <n> --add-label release:major` on an open one). In a cloud session there is no `gh`: open it with the GitHub tools, and tell the user to add the label if those can't.
+If the user then asks for the PR to be opened, a major release needs `--label release:major` on `gh pr create` (or `gh pr edit <n> --add-label release:major` on an open one). The label must exist first: check with `gh api repos/<owner>/<repo>/labels/release:major`, and if it answers 404, create it with `gh api repos/<owner>/<repo>/labels -f name=release:major`. In a cloud session `gh pr` is refused but `gh api` works: open it with `gh api repos/<owner>/<repo>/pulls -f title=… -f head=develop -f base=main -F body=@<file>`, then add the label with `gh api repos/<owner>/<repo>/issues/<n>/labels -f 'labels[]=release:major'`.
