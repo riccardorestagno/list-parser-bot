@@ -1,6 +1,6 @@
 """Helpers shared by the tests (``conftest.py`` sets up the app): tokens like the tools dashboard signs,
 with a key made for the tests, and a Reddit the tests make."""
-from datetime import datetime, timedelta, UTC
+from datetime import date, datetime, time, timedelta, UTC
 from types import SimpleNamespace
 
 import jwt
@@ -31,8 +31,20 @@ def reddit_post(flair=None, selftext="", reddit_id="abc", score=1, comments=0, h
                            score=score, num_comments=comments)
 
 
-def fake_reddit(posts=()):
-    """Reddit as the bot uses it: the subreddit's newest posts (newest first), posting, and messaging someone."""
+def midday(day: date) -> float:
+    """A moment of that day (UTC), as Reddit gives one."""
+    return datetime.combine(day, time(12), UTC).timestamp()
+
+
+def traffic_day(day: date, unique: int, visits: int, joined: int) -> list[int]:
+    """A day of the subreddit's traffic, as Reddit gives it."""
+    return [int(datetime.combine(day, time(), UTC).timestamp()), unique, visits, joined]
+
+
+def fake_reddit(posts=(), comments=(), removals=(), traffic=(), members=8_640):
+    """Reddit as the bot uses it: the subreddit's newest posts (newest first), its insights (its comments and its
+    moderation log, newest first, its traffic by day, and its members), posting, and messaging someone. ``traffic`` or
+    ``removals`` can be the error Reddit answers with."""
     reddit = SimpleNamespace(asked=[], submitted=[], messages=[])
 
     def subreddit(name):
@@ -47,7 +59,18 @@ def fake_reddit(posts=()):
             reddit.submitted.append(post)
             return post
 
-        return SimpleNamespace(new=new, submit=submit)
+        def give_traffic():
+            if isinstance(traffic, Exception):
+                raise traffic
+            return {"day": list(traffic), "hour": [], "month": []}
+
+        def log(action, limit):
+            if isinstance(removals, Exception):
+                raise removals
+            return iter([entry for entry in removals if entry.action == action][:limit])
+
+        return SimpleNamespace(new=new, submit=submit, subscribers=members, traffic=give_traffic,
+                               comments=lambda limit: iter(list(comments)[:limit]), mod=SimpleNamespace(log=log))
 
     reddit.subreddit = subreddit
     reddit.redditor = lambda name: SimpleNamespace(message=lambda subject, text: reddit.messages.append((name, subject, text)))

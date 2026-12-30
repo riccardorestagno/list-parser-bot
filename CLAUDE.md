@@ -8,15 +8,15 @@ A Reddit bot that posts list articles to r/buzzfeedbot, and a dashboard of what 
 server/                  FastAPI + SQLite (sqlite3)
   main.py                app, CORS, router registration, the scheduler's start and stop, /health
   settings.py            every environment variable, read once; loads server/.env
-  api/routes/            one module per resource (runs, status, engagement); keep them thin
+  api/routes/            one module per resource (runs, status, engagement, insights); keep them thin
   api/errors.py          turns a service's AppError into the JSON an HTTPException gives
   api/auth.py            the dependency every router but /health has: the dashboard's token
-  services/              business rules called by the routes (runs, sweep, scheduler, status, engagement, auth)
+  services/              business rules called by the routes (runs, sweep, scheduler, status, engagement, insights, auth)
   bot/                   the bot itself: the controller, one parser per website, Reddit and list helpers
   schemas/               request and response models, enums
   db/session.py          the connection every caller uses
   db/migrations.py       runs on startup: creates missing tables and columns
-  dev/                   scripts a developer runs (sweep.py: one sweep by hand)
+  dev/                   scripts a developer runs (sweep.py: one sweep by hand; insights.py: what Reddit says of the subreddit)
   tests/                 pytest; shared fixtures in conftest.py and support.py
 client/src/              React 19 + TypeScript + Vite + Tailwind
   App.tsx                providers and the screen
@@ -33,6 +33,7 @@ deploy/azure/            Azure setup scripts (the API; the site is the dashboard
 cd server && python main.py            # API on :8002, docs at /docs (venv + pip install -r requirements.txt first)
 cd server && python -m pytest -q       # server tests (needs pytest)
 cd server && python -m dev.sweep       # one sweep by hand (posts; --dry-run only looks)
+cd server && python -m dev.insights    # the subreddit's insights as Reddit gives them now (only reads)
 cd client && yarn dev                  # web app on :5175, /api proxied to :8002
 cd client && yarn test --run           # client tests (vitest)
 cd client && yarn build                # type-check + build; CI runs this

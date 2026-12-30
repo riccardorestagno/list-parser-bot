@@ -4,3 +4,8 @@
 # comes back with the reason given here, to be judged again. A hit that is a real problem doesn't go here: it's a
 # finding, or a decision in decided.md.
 server/services/runs.py:173 unbounded-read site_history@e760b937  runs keeps at most KEEP_RUNS (500): bounded
+server/bot/helpers/reddit.py:144 utc-date read_activity@cd22e8bd  Reddit counts in UTC days (decided.md)
+server/dev/insights.py:20 utc-date main@fe4f655d  Reddit counts in UTC days (decided.md)
+server/services/insights.py:34 utc-date read_since@f34c97a5  Reddit counts in UTC days (decided.md)
+server/services/insights.py:76 utc-date record_days@ebdaddf5  Reddit counts in UTC days (decided.md)
+server/services/insights.py:156 utc-date insights_summary@6fb28ca8  Reddit counts in UTC days (decided.md)

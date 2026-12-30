@@ -1,7 +1,8 @@
 """Creates the tables, and adds the columns a database made before them lacks. Runs on startup (``main.py``).
 
 The bot itself keeps nothing: Reddit is its memory of what's been posted. This
-database only records each sweep, and the engagement of the posts it read, for the dashboard.
+database only records each sweep, the engagement of the posts it read, and the
+subreddit's numbers day by day, for the dashboard.
 """
 import sqlite3
 
@@ -46,6 +47,22 @@ def init_db():
                 -- Upvotes less downvotes, the bot's own upvote included
                 score INTEGER NOT NULL,
                 comments INTEGER NOT NULL,
+                checked_at TEXT NOT NULL
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS subreddit_days (
+                -- The subreddit day by day (UTC, 2026-12-27), as the latest sweep to read each day found it.
+                -- NULL is a number Reddit didn't give (bot/helpers/activity.py says what each is)
+                day TEXT PRIMARY KEY,
+                visits INTEGER,
+                unique_visitors INTEGER,
+                joined INTEGER,
+                members INTEGER,
+                posts INTEGER,
+                posts_removed INTEGER,
+                comments INTEGER,
+                comments_removed INTEGER,
                 checked_at TEXT NOT NULL
             )
         """)
