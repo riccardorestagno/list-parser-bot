@@ -1,6 +1,8 @@
 import { Clock, RefreshCw } from 'lucide-react';
 import { EngagementSection } from '@/features/engagement/EngagementSection';
+import { TopPostsSection } from '@/features/engagement/TopPostsSection';
 import { InsightsSection } from '@/features/insights/InsightsSection';
+import { CollapsibleSection } from '@/features/section/CollapsibleSection';
 import { APP_VERSION } from '@/utils/constants';
 import { formatEvery, formatSince, formatTime, formatUntil, listNames } from '@/utils/format';
 import { card } from '@/utils/styles';
@@ -112,13 +114,12 @@ export const RunsPage = () => {
 
       {engagement && <EngagementSection engagement={engagement} />}
 
-      <section className="mt-8" aria-labelledby="recent-sweeps">
-        <h2 id="recent-sweeps" className="text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-          Recent sweeps
-        </h2>
+      {/* Until a sweep has read the posts there's nothing to rank */}
+      {engagement?.checked_at && <TopPostsSection posts={engagement.top_posts} />}
 
+      <CollapsibleSection title="Recent sweeps">
         {runs === null && !error && (
-          <div className={`${card} mt-3 space-y-4 p-5`} aria-busy="true" aria-label="Loading">
+          <div className={`${card} space-y-4 p-5`} aria-busy="true" aria-label="Loading">
             {[0, 1, 2].map((row) => (
               <div key={row} className="h-5 animate-pulse rounded bg-gray-100 dark:bg-gray-800" />
             ))}
@@ -126,17 +127,17 @@ export const RunsPage = () => {
         )}
 
         {runs?.length === 0 && (
-          <p className={`${card} mt-3 px-4 py-6 text-center text-sm text-gray-600 dark:text-gray-400 sm:px-5`}>
+          <p className={`${card} px-4 py-6 text-center text-sm text-gray-600 dark:text-gray-400 sm:px-5`}>
             No sweeps yet. The first one starts with the API, then one {formatEvery(status?.schedule.interval_minutes ?? 90)}.
           </p>
         )}
 
         {runs && runs.length > 0 && (
-          <ul className={`${card} mt-3 divide-y divide-gray-200 dark:divide-gray-700`}>
+          <ul className={`${card} divide-y divide-gray-200 dark:divide-gray-700`}>
             {runs.map((run) => <RunItem key={run.id} run={run} />)}
           </ul>
         )}
-      </section>
+      </CollapsibleSection>
     </main>
   );
 };
