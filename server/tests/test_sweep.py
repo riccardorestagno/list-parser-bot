@@ -36,6 +36,7 @@ def sweeping(monkeypatch, outcome, names=("Cracked", "BuzzFeed"), failing=None, 
             raise outcome
         return outcome
     monkeypatch.setattr(sweep_module, "sweep", fake_sweep)
+    monkeypatch.setattr(sweep_module, "read_activity", lambda since: {})
 
 
 def reddit_error(status: int) -> Exception:

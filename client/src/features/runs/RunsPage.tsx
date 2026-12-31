@@ -1,5 +1,6 @@
 import { Clock, RefreshCw } from 'lucide-react';
 import { EngagementSection } from '@/features/engagement/EngagementSection';
+import { InsightsSection } from '@/features/insights/InsightsSection';
 import { APP_VERSION } from '@/utils/constants';
 import { formatEvery, formatSince, formatTime, formatUntil, listNames } from '@/utils/format';
 import { card } from '@/utils/styles';
@@ -61,10 +62,10 @@ const SiteProblems = ({ problems }: { problems: SiteProblem[] }) => (
   </ul>
 );
 
-/** The bot's page: what it does, which sites are failing, when it next sweeps, how its posts do, and how the latest
- *  sweeps went. */
+/** The bot's page: what it does, which sites are failing, when it next sweeps, how the subreddit and the bot's posts
+ *  do, and how the latest sweeps went. */
 export const RunsPage = () => {
-  const { runs, status, engagement, error, loading, reload } = useRuns();
+  const { runs, status, engagement, insights, error, loading, reload } = useRuns();
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
@@ -106,6 +107,8 @@ export const RunsPage = () => {
           {runs ? "Couldn't refresh" : "Couldn't load the sweeps"}: {error}
         </div>
       )}
+
+      {insights && <InsightsSection insights={insights} />}
 
       {engagement && <EngagementSection engagement={engagement} />}
 

@@ -1,11 +1,24 @@
-from datetime import datetime, UTC
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable
+from datetime import date, datetime, timedelta, UTC
+from typing import Any
 
 import praw
 
 from bot.config import post_previously_made_search_limit, subreddit
+from bot.helpers.activity import DayActivity
 from bot.helpers.enums import convert_enum_to_string
 from bot.helpers.post import RedditPost
 from settings import REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET, REDDIT_PASSWORD, REDDIT_USER_AGENT, REDDIT_USERNAME
+
+# The most of anything Reddit lists, 100 a request, the deleted ones it leaves out included. So a listing that ends
+# after this many or more may have been cut short; one ending sooner had no more to give
+LISTING_LIMIT = 1000
+LISTING_CUT_SHORT = 500
+
+# What the moderation log calls taking a post or a comment down, by a moderator, AutoModerator or Reddit's own filters
+POST_REMOVALS = ("removelink", "spamlink")
+COMMENT_REMOVALS = ("removecomment", "spamcomment")
 
 
 def connect_to_reddit():
@@ -54,6 +67,97 @@ def post_to_reddit(headline, main_text, link, website, reddit=None) -> RedditPos
     return RedditPost(reddit_id=submission.id, site=site, title=headline,
                       reddit_url=f"https://www.reddit.com{submission.permalink}", posted_at=datetime.now(UTC),
                       score=1, comments=0)
+
+
+def utc_day(item) -> date:
+    """The day a post or a comment was made, or a moderator acted: in UTC, like Reddit's own days."""
+
+    return datetime.fromtimestamp(item.created_utc, UTC).date()
+
+
+def items_since(listing, since: date) -> tuple[list[Any], date]:
+    """A listing's items (newest first) from ``since`` on, and the first day they're all there from: ``since``, unless
+    Reddit cut the listing short before it. Asks for no more pages than that takes."""
+
+    items = []
+    for item in listing:
+        if utc_day(item) < since:
+            return items, since
+        items.append(item)
+    return items, utc_day(items[-1]) + timedelta(days=1) if len(items) >= LISTING_CUT_SHORT else since
+
+
+def per_day(days: Iterable[date], first: date, last: date) -> dict[date, int]:
+    """How many times each day from ``first`` to ``last`` comes up, 0 included."""
+
+    counts = Counter(days)
+    return {day: counts[day] for day in (first + timedelta(days=n) for n in range((last - first).days + 1))}
+
+
+def published(listing, since: date, last: date) -> dict[date, int]:
+    """The posts or comments still up, by the day they were made."""
+
+    items, first = items_since(listing, since)
+    # A moderator's listing has the removed ones too. Read from what the listing gave: asking the item itself for
+    # something it lacks sends a request for each
+    return per_day((utc_day(item) for item in items if not vars(item).get("banned_by")), first, last)
+
+
+def removed(community, actions: tuple[str, ...], since: date, last: date) -> dict[date, int]:
+    """The posts or comments taken down, by the day they were: one a filter then a moderator removed counts once, on
+    the later day."""
+
+    logs = [items_since(community.mod.log(action=action, limit=LISTING_LIMIT), since) for action in actions]
+    days = {}
+    for entry in (entry for entries, _ in logs for entry in entries):
+        days[entry.target_fullname] = max(utc_day(entry), days.get(entry.target_fullname, since))
+    return per_day(days.values(), max(first for _, first in logs), last)
+
+
+def read_traffic(community, last: date) -> dict[date, DayActivity]:
+    """The visits and new members of each day Reddit still has (about two months), up to ``last``. Only a moderator
+    may see them."""
+
+    days = {datetime.fromtimestamp(start, UTC).date(): DayActivity(visits=visits, unique_visitors=unique, joined=joined)
+            for start, unique, visits, joined in community.traffic()["day"]}
+    # Reddit counts a day or two late, and lists the days it hasn't counted yet with nobody visiting
+    counted = max((day for day, activity in days.items() if activity.unique_visitors), default=date.min)
+    return {day: activity for day, activity in days.items() if day <= min(counted, last)}
+
+
+def or_nothing(what: str, read: Callable[..., dict[date, Any]], *args) -> dict[date, Any]:
+    """What a read gives, or nothing when it fails, however it does: the account may not see it, Reddit no longer has
+    it or is having a moment. The other reads don't wait on it."""
+
+    try:
+        return read(*args)
+    except Exception as error:
+        print(f"Couldn't read the subreddit's {what}: {type(error).__name__}: {error}")
+        return {}
+
+
+def read_activity(since: date, reddit=None) -> dict[date, DayActivity]:
+    """The subreddit day by day: its visits, posts and comments from ``since`` to yesterday, the last full day, and
+    its members today."""
+
+    community = (reddit or connect_to_reddit()).subreddit(subreddit)
+    today = datetime.now(UTC).date()
+    last = today - timedelta(days=1)
+    # First, and not let off: when even this fails, Reddit is out of reach and there's nothing to keep
+    members = community.subscribers
+
+    days = defaultdict(DayActivity, or_nothing("traffic", read_traffic, community, last))
+    days[today].members = members
+    counts = {
+        "posts": or_nothing("posts", published, community.new(limit=LISTING_LIMIT), since, last),
+        "posts_removed": or_nothing("removed posts", removed, community, POST_REMOVALS, since, last),
+        "comments": or_nothing("comments", published, community.comments(limit=LISTING_LIMIT), since, last),
+        "comments_removed": or_nothing("removed comments", removed, community, COMMENT_REMOVALS, since, last),
+    }
+    for number, by_day in counts.items():
+        for day, count in by_day.items():
+            setattr(days[day], number, count)
+    return dict(days)
 
 
 def send_error_message(stack_trace):

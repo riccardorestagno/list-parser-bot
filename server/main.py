@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from api.auth import require_signed_in
 from api.errors import app_error_response
-from api.routes import engagement, runs, status
+from api.routes import engagement, insights, runs, status
 from db.migrations import init_db
 from services.errors import AppError
 from services.scheduler import scheduler
@@ -49,6 +49,7 @@ signed_in = [Depends(require_signed_in)]
 app.include_router(runs.router, dependencies=signed_in)
 app.include_router(status.router, dependencies=signed_in)
 app.include_router(engagement.router, dependencies=signed_in)
+app.include_router(insights.router, dependencies=signed_in)
 
 
 @app.get("/")
@@ -59,6 +60,7 @@ async def root():
             "/runs": "The latest sweeps: what each searched, and what it posted or why it failed",
             "/status": "Where the bot posts, the sites it reads, and when it next sweeps",
             "/engagement": "How each site's posts do on Reddit, the order the sites take turns in, and the best posts",
+            "/insights": "The subreddit's visits, members, posts and comments over the past 7 and 30 days",
             "/health": "Whether the API is up, and the release it runs",
         }
     }

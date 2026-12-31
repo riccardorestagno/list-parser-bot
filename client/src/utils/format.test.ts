@@ -3,6 +3,8 @@ import {
   countOf,
   dayLabel,
   formatAverage,
+  formatChange,
+  formatCount,
   formatDuration,
   formatEvery,
   formatShare,
@@ -98,5 +100,13 @@ describe('formatAverage', () => {
     expect(formatAverage(4)).toBe('4');
     expect(formatAverage(2.46)).toBe('2.5');
     expect(formatAverage(null)).toBe('—');
+  });
+});
+
+describe('formatChange', () => {
+  it('always says which way the number went', () => {
+    expect(formatChange(4975)).toBe(`+${formatCount(4975)}`);
+    expect(formatChange(-12)).toBe('−12');
+    expect(formatChange(0)).toBe('+0');
   });
 });
