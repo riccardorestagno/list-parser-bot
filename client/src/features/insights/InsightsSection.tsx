@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
+import { CollapsibleSection } from '@/features/section/CollapsibleSection';
 import { countOf, formatChange, formatCount, formatWhen } from '@/utils/format';
 import { card } from '@/utils/styles';
 import type { Insights } from '@/utils/types';
@@ -49,11 +50,9 @@ export const InsightsSection = ({ insights }: { insights: Insights }) => {
   const removed = (count: number | null) => (count === null ? null : `${formatCount(count)} removed`);
 
   return (
-    <section className="mt-8" aria-labelledby="insights">
-      <div className="flex items-center justify-between gap-4">
-        <h2 id="insights" className="text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-          Insights
-        </h2>
+    <CollapsibleSection
+      title="Insights"
+      action={
         <div className="relative">
           <select
             aria-label="Period"
@@ -70,9 +69,9 @@ export const InsightsSection = ({ insights }: { insights: Insights }) => {
           </select>
           <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-gray-400" aria-hidden />
         </div>
-      </div>
-
-      <dl className="mt-3 grid grid-cols-2 gap-3">
+      }
+    >
+      <dl className="grid grid-cols-2 gap-3">
         <Tile label="Visits" total={visits.total} change={visits.change} days={days}
           detail={visits.average_unique_visitors === null ? null
             : `${formatCount(visits.average_unique_visitors)} avg daily unique visitors`} />
@@ -87,6 +86,6 @@ export const InsightsSection = ({ insights }: { insights: Insights }) => {
         {checkedAt ? `Full days only. Read from Reddit ${formatWhen(checkedAt)}.`
           : "No sweep has read the subreddit's numbers yet."}
       </p>
-    </section>
+    </CollapsibleSection>
   );
 };
