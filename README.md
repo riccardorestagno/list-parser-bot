@@ -44,6 +44,30 @@ The moderator hears once when something starts failing, not on every sweep after
 sweeps where it couldn't be reached in between don't count. The page marks each site whose
 latest search went wrong, since when, until a sweep finds it working again.
 
+## Insights
+
+The page shows the subreddit's visits, members, posts and comments over the past 7 or 30 days,
+each against as many days before, like the first four numbers of Reddit's own Insights page.
+After each sweep, the API reads the subreddit day by day and keeps the last 90 days
+(`server/services/insights.py`):
+
+  - **Visits**, average daily unique visitors and who **joined** come from the subreddit's
+    traffic, which Reddit only gives a moderator's account, a day or two late.
+  - **Members** is the subreddit's count now. Reddit doesn't say how many **left**: that, and the
+    change, come from the counts kept each day, so they show 7 (or 30) days after the first sweep
+    that kept one.
+  - **Posts** and **comments** are those still up a few days after, and **removed** what the
+    moderation log says was taken down in the period.
+
+Only full days count, in UTC, so the numbers can differ a little from Reddit's page. A number
+Reddit doesn't give shows as a dash, or is left out. To see what Reddit gives right now, without
+posting or recording anything:
+
+```bash
+cd server
+python -m dev.insights
+```
+
 ## Quick Start
 
 ### Server

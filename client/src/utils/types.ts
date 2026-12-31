@@ -95,3 +95,40 @@ export interface Engagement {
   /** How old a post must be to count */
   settled_hours: number;
 }
+
+/** The posts, or the comments, of a period: those still up a few days after, and those taken down */
+export interface Contributions {
+  total: number | null;
+  /** Against as many days before */
+  change: number | null;
+  removed: number | null;
+}
+
+/** The subreddit over its past days (the server's schemas/insights.py). A number is null until the days the sweeps
+ *  kept cover the period, or when Reddit doesn't give it */
+export interface InsightsPeriod {
+  /** Its length, in full days */
+  days: number;
+  visits: {
+    total: number | null;
+    change: number | null;
+    average_unique_visitors: number | null;
+  };
+  members: {
+    /** As of the latest sweep */
+    total: number | null;
+    /** Over the period: those who joined less those who left */
+    change: number | null;
+    joined: number | null;
+    left: number | null;
+  };
+  posts: Contributions;
+  comments: Contributions;
+}
+
+export interface Insights {
+  /** Shortest first */
+  periods: InsightsPeriod[];
+  /** When a sweep last read the subreddit; null before any did */
+  checked_at: string | null;
+}

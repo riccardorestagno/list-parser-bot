@@ -76,3 +76,14 @@ def no_posts(client):
         conn.commit()
     finally:
         conn.close()
+
+
+@pytest.fixture
+def no_days(client):
+    """No insights read yet: the days are one list, so each test that reads it starts from none."""
+    conn = connect()
+    try:
+        conn.execute("DELETE FROM subreddit_days")
+        conn.commit()
+    finally:
+        conn.close()

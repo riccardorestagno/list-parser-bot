@@ -65,6 +65,13 @@ export const listNames = (names: string[]): string =>
 /** "1 upvote", "3 upvotes", "0 comments" */
 export const countOf = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`;
 
+/** "38,419" */
+export const formatCount = (count: number): string => count.toLocaleString();
+
+/** How much a number moved: "+4,975", "−12" (a real minus sign, as wide as the plus), "+0" */
+export const formatChange = (change: number): string =>
+  `${change < 0 ? '−' : '+'}${formatCount(Math.abs(change))}`;
+
 /** A share of the turns: "33%" */
 export const formatShare = (share: number): string => `${Math.round(share * 100)}%`;
 

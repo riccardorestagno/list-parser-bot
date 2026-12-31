@@ -14,9 +14,9 @@ lazy import requests
 
 lazy from bot.controller import NoArticlesFound, sweep
 from bot.helpers.post import RedditPost, SiteSearch
-lazy from bot.helpers.reddit import send_error_message
+lazy from bot.helpers.reddit import read_activity, send_error_message
 from schemas.enums import RunStatus
-from services import engagement, runs
+from services import engagement, insights, runs
 
 log = logging.getLogger(__name__)
 
@@ -120,9 +120,18 @@ def record_engagement(posts: list[RedditPost]) -> None:
         log.exception("Couldn't record the engagement of the subreddit's posts")
 
 
+def record_insights() -> None:
+    """Read how the subreddit did day by day, and keep it, once the sweep is over: failing to doesn't touch the
+    sweep's record, and the next sweep reads the days this one missed."""
+    try:
+        insights.record_days(read_activity(insights.read_since()))
+    except Exception:
+        log.exception("Couldn't record the subreddit's insights")
+
+
 def run_sweep() -> int:
-    """Search the sites, post the first new list article found, and record how it went, and the engagement of the
-    subreddit's latest posts. Returns the run's id."""
+    """Search the sites, post the first new list article found, and record how it went, the engagement of the
+    subreddit's latest posts, and its insights (unless Reddit cut the sweep short). Returns the run's id."""
     run_id = runs.start_run()
     # The sweep adds each site as it goes, so a sweep Reddit cuts short still shows how far it got
     sites: list[SiteSearch] = []
@@ -142,4 +151,5 @@ def run_sweep() -> int:
                     post=found or None, site_errors=site_errors(sites), error_details=error_details(sites))
     record_engagement(posts)
     tell_moderator(run_id, sites)
+    record_insights()
     return run_id
