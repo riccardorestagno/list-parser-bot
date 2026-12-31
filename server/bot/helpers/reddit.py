@@ -1,6 +1,6 @@
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
-from datetime import date, datetime, timedelta, UTC
+from datetime import date, datetime, time, timedelta, UTC
 from typing import Any
 
 import praw
@@ -24,20 +24,13 @@ COMMENT_REMOVALS = ("removecomment", "spamcomment")
 
 
 def connect_to_reddit():
-    """What the bot reads the subreddit and posts with: PRAW, or Reddit's app when the settings say so. One of the two,
+    """What the bot reaches Reddit with: PRAW, or Reddit's app when the settings say so. One of the two,
     and never the other in its place when it fails, or both could post the same list."""
 
     if REDDIT_THROUGH == "devvit":
         return DevvitApp()
     if REDDIT_THROUGH != "praw":
         raise RuntimeError(f'LISTBOT_REDDIT_THROUGH must be "praw" or "devvit", not "{REDDIT_THROUGH}"')
-    return connect_with_praw()
-
-
-def connect_with_praw():
-    """Connects the bot to the Reddit client. The insights and the messages to the moderator always use it: the app
-    doesn't do those yet, and neither posts."""
-
     if not all((REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET, REDDIT_USER_AGENT, REDDIT_USERNAME, REDDIT_PASSWORD)):
         raise RuntimeError("The bot's Reddit account isn't set up: it needs LISTBOT_REDDIT_CLIENT_ID, "
                            "_CLIENT_SECRET, _USER_AGENT, _USERNAME and _PASSWORD (server/.env.example)")
@@ -123,11 +116,11 @@ def published(listing, since: date, last: date) -> dict[date, int]:
     return per_day((utc_day(item) for item in items if not vars(item).get("banned_by")), first, last)
 
 
-def removed(community, actions: tuple[str, ...], since: date, last: date) -> dict[date, int]:
-    """The posts or comments taken down, by the day they were: one a filter then a moderator removed counts once, on
+def removed(log: Callable[[str], Iterable[Any]], actions: tuple[str, ...], since: date, last: date) -> dict[date, int]:
+    """The posts or comments taken down (``log`` gives the moderation log's entries of one action), by the day they were: one a filter then a moderator removed counts once, on
     the later day."""
 
-    logs = [items_since(community.mod.log(action=action, limit=LISTING_LIMIT), since) for action in actions]
+    logs = [items_since(log(action), since) for action in actions]
     days = {}
     for entry in (entry for entries, _ in logs for entry in entries):
         days[entry.target_fullname] = max(utc_day(entry), days.get(entry.target_fullname, since))
@@ -160,7 +153,10 @@ def read_activity(since: date, reddit=None) -> dict[date, DayActivity]:
     """The subreddit day by day: its visits, posts and comments from ``since`` to yesterday, the last full day, and
     its members today."""
 
-    community = (reddit or connect_with_praw()).subreddit(subreddit)
+    reddit = reddit or connect_to_reddit()
+    if isinstance(reddit, DevvitApp):
+        return read_activity_through_app(since, reddit)
+    community = reddit.subreddit(subreddit)
     today = datetime.now(UTC).date()
     last = today - timedelta(days=1)
     # First, and not let off: when even this fails, Reddit is out of reach and there's nothing to keep
@@ -168,20 +164,61 @@ def read_activity(since: date, reddit=None) -> dict[date, DayActivity]:
 
     days = defaultdict(DayActivity, or_nothing("traffic", read_traffic, community, last))
     days[today].members = members
-    counts = {
+    def log(action):
+        return community.mod.log(action=action, limit=LISTING_LIMIT)
+
+    add_counts(days, {
         "posts": or_nothing("posts", published, community.new(limit=LISTING_LIMIT), since, last),
-        "posts_removed": or_nothing("removed posts", removed, community, POST_REMOVALS, since, last),
+        "posts_removed": or_nothing("removed posts", removed, log, POST_REMOVALS, since, last),
         "comments": or_nothing("comments", published, community.comments(limit=LISTING_LIMIT), since, last),
-        "comments_removed": or_nothing("removed comments", removed, community, COMMENT_REMOVALS, since, last),
-    }
+        "comments_removed": or_nothing("removed comments", removed, log, COMMENT_REMOVALS, since, last),
+    })
+    return dict(days)
+
+
+def add_counts(days: defaultdict[date, DayActivity], counts: dict[str, dict[date, int]]) -> None:
+    """Puts each number's count of each day in that day."""
+
     for number, by_day in counts.items():
         for day, count in by_day.items():
             setattr(days[day], number, count)
+
+
+def comments_counted(app: DevvitApp, start: float, since: date, last: date) -> dict[date, int]:
+    """The comments still up, by the day they were made, from the first full day the app counted them."""
+
+    comments, counted_from = app.comments_since(start)
+    first = max(since, datetime.fromtimestamp(counted_from, UTC).date() + timedelta(days=1))
+    return per_day((utc_day(comment) for comment in comments), first, last)
+
+
+def read_activity_through_app(since: date, app: DevvitApp) -> dict[date, DayActivity]:
+    """read_activity, by Reddit's app: without the visits and who joined, which Reddit doesn't give an app."""
+
+    today = datetime.now(UTC).date()
+    last = today - timedelta(days=1)
+    start = datetime.combine(since, time.min, UTC).timestamp()
+    days = defaultdict(DayActivity)
+    days[today].members = app.members()  # not let off, as in read_activity
+
+    def log(action):
+        return app.removals_since(action, start)
+
+    add_counts(days, {
+        "posts": or_nothing("posts", published, app.posts_since(start), since, last),
+        "posts_removed": or_nothing("removed posts", removed, log, POST_REMOVALS, since, last),
+        "comments": or_nothing("comments", comments_counted, app, start, since, last),
+        "comments_removed": or_nothing("removed comments", removed, log, COMMENT_REMOVALS, since, last),
+    })
     return dict(days)
 
 
 def send_error_message(stack_trace):
-    """If a runtime error has occurred, PM a mod with the error details."""
-    reddit = connect_with_praw()
+    """If a runtime error has occurred, PM a mod with the error details. Reddit's app writes to the subreddit's modmail
+    instead, as Devvit asks of a message to a moderator."""
+    reddit = connect_to_reddit()
 
-    reddit.redditor('Improbably_wrong').message(f'ERROR - r/{subreddit}', stack_trace)
+    if isinstance(reddit, DevvitApp):
+        reddit.notify(f'ERROR - r/{subreddit}', stack_trace)
+    else:
+        reddit.redditor('Improbably_wrong').message(f'ERROR - r/{subreddit}', stack_trace)

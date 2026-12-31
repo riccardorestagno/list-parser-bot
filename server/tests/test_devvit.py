@@ -1,6 +1,7 @@
 """Reddit through the app in devvit/: which of the two ways the bot takes, what it asks the app, and what it makes of
 the answers. The app itself is tested in devvit/; here the tests answer for it."""
 import json
+from datetime import date, datetime, timedelta, UTC
 
 import praw
 import pytest
@@ -10,12 +11,13 @@ import bot.controller as controller
 import bot.helpers.devvit as devvit
 import bot.helpers.list_validation_methods as lvm
 import bot.helpers.reddit as reddit_helper
+from bot.helpers.activity import DayActivity
 from bot.helpers.devvit import DevvitApp, DevvitError
 from bot.helpers.enums import ArticleType
 from bot.helpers.post import Article
 from services import runs
 from services.sweep import describe, is_temporary, run_sweep
-from support import fake_reddit
+from support import fake_reddit, midday
 
 URL = "https://list-parser-bot-abc123-external.devvit.net"
 TOKEN = "devvit_at_not-to-be-shown"
@@ -73,7 +75,9 @@ def post_owls():
 
 
 def test_praw_is_used_unless_the_settings_say_otherwise(monkeypatch):
-    monkeypatch.setattr(reddit_helper, "connect_with_praw", lambda: "praw")
+    for name in ("CLIENT_ID", "CLIENT_SECRET", "USER_AGENT", "USERNAME", "PASSWORD"):
+        monkeypatch.setattr(reddit_helper, f"REDDIT_{name}", "made up")
+    monkeypatch.setattr(praw, "Reddit", lambda **account: "praw")
     assert reddit_helper.REDDIT_THROUGH == "praw"
     assert reddit_helper.connect_to_reddit() == "praw"
 
@@ -249,3 +253,68 @@ def test_an_article_whose_post_is_gone_is_passed_over(app, owls_to_post, monkeyp
     app.answers = [answer(200, {"posts": []}), answer(200, {"created": False, "post": post}),
                    answer(200, {"created": True, "post": app_post(id="bats")})]
     assert controller.sweep().article_url == bats.link  # never recorded as the owls posted now
+
+
+def test_an_error_goes_to_the_modmail(app):
+    app.answers = [answer(200, {"sent": True})]
+    reddit_helper.send_error_message("Traceback ...")
+    assert app.asked == [("notify", {"subject": "ERROR - r/buzzfeedbot", "text": "Traceback ..."})]
+
+
+TODAY = datetime.now(UTC).date()
+
+
+def ago(days: int) -> date:
+    return TODAY - timedelta(days=days)
+
+
+@pytest.fixture
+def subreddit_days(app, monkeypatch) -> dict:
+    """The app answering by endpoint (and kind of removal) with these."""
+    given = {
+        "members": answer(200, {"members": 8_640}),
+        "posts-since": answer(200, {"posts": [{"created_utc": midday(ago(back)), "removed": gone} for back, gone in
+                                              ((0, False), (1, False), (1, True), (2, False), (9, False))]}),
+        "removelink": answer(200, {"removals": [{"created_utc": midday(ago(1)), "target_fullname": "t3_a"}]}),
+        "spamlink": answer(200, {"removals": [{"created_utc": midday(ago(2)), "target_fullname": "t3_a"}]}),
+        "removecomment": answer(200, {"removals": []}),
+        "spamcomment": answer(200, {"removals": []}),
+        "comments-since": answer(200, {"counted_from": midday(ago(3)), "created_utc": [midday(ago(3)), midday(ago(2))]}),
+    }
+
+    def post(url, json, **options):
+        app.asked.append((url.removeprefix(f"{URL}/external/"), json))
+        return given[json.get("action") or app.asked[-1][0]]
+    monkeypatch.setattr(devvit.requests, "post", post)
+    return given
+
+
+def test_the_insights_are_counted_from_what_the_app_gives(app, subreddit_days):
+    days = reddit_helper.read_activity(ago(4))
+    assert days == {
+        TODAY: DayActivity(members=8_640),
+        ago(1): DayActivity(posts=1, posts_removed=1, comments=0, comments_removed=0),  # one post removed twice
+        ago(2): DayActivity(posts=1, posts_removed=0, comments=1, comments_removed=0),
+        # The app began to count comments during that day: how many there were isn't known, nor the day before
+        ago(3): DayActivity(posts=0, posts_removed=0, comments=None, comments_removed=0),
+        ago(4): DayActivity(posts=0, posts_removed=0, comments=None, comments_removed=0),
+    }
+    start = datetime.combine(ago(4), datetime.min.time(), UTC).timestamp()
+    assert all(asked["since"] == start for endpoint, asked in app.asked if endpoint != "members")
+
+
+def test_an_app_that_only_just_began_counting_comments_knows_of_none(app, subreddit_days):
+    subreddit_days["comments-since"] = answer(200, {"counted_from": midday(TODAY), "created_utc": [midday(TODAY)]})
+    assert all(activity.comments is None for activity in reddit_helper.read_activity(ago(4)).values())
+
+
+def test_a_moderation_log_the_app_may_not_read_leaves_the_rest(app, subreddit_days):
+    subreddit_days["removelink"] = answer(403, {"error": "403 Forbidden"})
+    yesterday = reddit_helper.read_activity(ago(4))[ago(1)]
+    assert (yesterday.posts, yesterday.posts_removed, yesterday.comments_removed) == (1, None, 0)
+
+
+def test_without_the_app_there_are_no_insights_to_keep(app, subreddit_days):
+    subreddit_days["members"] = answer(503, b"")
+    with pytest.raises(DevvitError):
+        reddit_helper.read_activity(ago(4))

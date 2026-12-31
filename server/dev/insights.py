@@ -3,7 +3,7 @@
 From server/:
     python -m dev.insights
 
-Only reads, as the Reddit account in server/.env: it posts nothing and records nothing. The members' change and those
+Only reads, the way server/.env says to reach Reddit (LISTBOT_REDDIT_THROUGH): it posts nothing and records nothing. The members' change and those
 who left stay unknown here, since they come from the days the sweeps kept.
 """
 import json

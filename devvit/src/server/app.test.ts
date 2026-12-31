@@ -49,6 +49,10 @@ const post = (over = {}) => call('/external/post-list', { ...LIST, ...over })
 
 test('every endpoint the app declares answers', async () => {
   subreddit()
+  vi.spyOn(reddit, 'getSubredditInfoByName').mockResolvedValue({ subscribersCount: 1 })
+  for (const path of Object.values(config.triggers)) {
+    expect((await call(path, { commentId: 't1_a' })).body).toEqual({ status: 'ok' })
+  }
   for (const { endpoint, scopes } of Object.values(config.server.externalEndpoints)) {
     expect((await call(endpoint, {})).status).not.toBe(404)
     expect(scopes).toEqual(['global']) // a token made in Developer Settings only opens these
@@ -190,4 +194,129 @@ test('a flair that fails leaves the post up, and asking again sets it', async ()
   listed.length = 0
   expect((await post()).body).toMatchObject({ created: false, post: { link_flair_text: 'Screen Rant' } })
   expect(submit).toHaveBeenCalledTimes(1)
+})
+
+test('a message goes to the modmail of the subreddit', async () => {
+  subreddit()
+  const notify = vi.spyOn(reddit.modMail, 'createModNotification').mockResolvedValue('abc')
+  expect((await call('/external/notify', { subject: 'ERROR', text: 'Traceback' })).status).toBe(200)
+  expect(notify).toHaveBeenCalledExactlyOnceWith({ subject: 'ERROR', bodyMarkdown: 'Traceback', subredditId: 't5_testsub' })
+  expect((await call('/external/notify', { subject: 'ERROR' })).status).toBe(400)
+})
+
+test('the members are counted, and an unknown number is an error', async () => {
+  subreddit()
+  const info = vi.spyOn(reddit, 'getSubredditInfoByName').mockResolvedValue({ subscribersCount: 8640 })
+  expect((await call('/external/members', {})).body).toEqual({ members: 8640 })
+  info.mockResolvedValue({})
+  expect((await call('/external/members', {})).status).toBe(500)
+})
+
+const at = (time: string) => new Date(time).getTime() / 1000
+const SINCE = at('2027-01-04T00:00:00Z')
+
+/** A listing as Reddit's: read item by item, noting how far. */
+function listingOf(items: object[], read: object[] = []) {
+  return (async function* () {
+    for (const item of items) {
+      read.push(item)
+      yield item
+    }
+  })()
+}
+
+test('the posts are read up to the first one too old, which says the listing got there', async () => {
+  const { listing } = subreddit()
+  const read: object[] = []
+  const days = ['06', '05', '03', '02'].map((day) => ({ createdAt: new Date(`2027-01-${day}T12:00:00Z`), removed: false, spam: false, removedByCategory: day === '05' ? 'automod_filtered' : undefined }))
+  listing.mockReturnValue(listingOf(days, read) as never)
+  expect((await call('/external/posts-since', { since: SINCE })).body.posts).toEqual([
+    { created_utc: at('2027-01-06T12:00:00Z'), removed: false },
+    { created_utc: at('2027-01-05T12:00:00Z'), removed: true },
+    { created_utc: at('2027-01-03T12:00:00Z'), removed: false },
+  ])
+  expect(read).toHaveLength(3)
+})
+
+test('the removals of one kind come with what was removed', async () => {
+  subreddit()
+  const log = vi.spyOn(reddit, 'getModerationLog').mockReturnValue(
+    listingOf([{ id: 'ModAction_1', createdAt: new Date('2027-01-05T12:00:00Z'), target: { id: 't1_a' } }]) as never)
+  expect((await call('/external/removals-since', { since: SINCE, action: 'spamcomment' })).body.removals).toEqual([
+    { created_utc: at('2027-01-05T12:00:00Z'), target_fullname: 't1_a' },
+  ])
+  expect(log).toHaveBeenCalledWith(expect.objectContaining({ subredditName: 'testsub', type: 'spamcomment' }))
+  expect((await call('/external/removals-since', { since: SINCE, action: 'banuser' })).status).toBe(400)
+})
+
+test.each(['posts-since', 'removals-since', 'comments-since'])('%s needs a time', async (path) => {
+  subreddit()
+  expect((await call(`/external/${path}`, { since: '2027-01-04', action: 'removelink' })).status).toBe(400)
+})
+
+const comment = (id: string, createdAt: number, over = {}) =>
+  call('/internal/on-comment-create', { type: 'CommentCreate', comment: { id, createdAt, spam: false, deleted: false, ...over } })
+
+test('the comments still up are counted from the day the app is installed', async () => {
+  const before = Date.now() / 1000
+  await call('/internal/on-app-install', {})
+  const now = Math.floor(before)
+  await comment('t1_a', now)
+  await comment('t1_a', now) // Reddit can send an event twice
+  await comment('t1_b', now * 1000) // in milliseconds
+  await comment('t1_gone', now)
+  await comment('t1_spam', now, { spam: true })
+  await call('/internal/on-comment-delete', { type: 'CommentDelete', commentId: 't1_gone' })
+  const { body } = await call('/external/comments-since', { since: now - 60 })
+  expect(body.created_utc).toEqual([now, now])
+  expect(body.counted_from).toBeGreaterThanOrEqual(before)
+
+  await call('/internal/on-app-upgrade', {})
+  expect((await call('/external/comments-since', { since: now - 60 })).body).toEqual(body) // an update loses nothing
+  expect((await call('/external/comments-since', { since: now + 60 })).body.created_utc).toEqual([])
+  await call('/internal/on-app-install', {})
+  expect((await call('/external/comments-since', { since: now - 60 })).body.created_utc).toEqual([]) // installed again
+})
+
+test('more comments than Redis gives at once are all counted, and the oldest let go', async () => {
+  const now = Math.floor(Date.now() / 1000)
+  await redis.zAdd('comments', { member: 't1_old', score: now - 91 * 86400 },
+    ...Array.from({ length: 2300 }, (_, n) => ({ member: `t1_${n}`, score: now })))
+  expect((await call('/external/comments-since', { since: 1 })).body.created_utc).toHaveLength(2300)
+})
+
+const HOUR_AGO = Math.floor(Date.now() / 1000) - 3600
+const counted = async () => (await call('/external/comments-since', { since: 1 })).body.created_utc.length
+const modAction = (action: string, id = 't1_a') =>
+  call('/internal/on-mod-action', { type: 'ModAction', action, targetComment: { id, createdAt: HOUR_AGO } })
+
+test.each([
+  ['deleted', () => call('/internal/on-comment-delete', { commentId: 't1_a' })],
+  ['filtered', () => call('/internal/on-comment-filter', { comment: { id: 't1_a' } })],
+  ['removed', () => modAction('removecomment')],
+  ['removed as spam', () => modAction('spamcomment')],
+])('a comment %s stays out, even when told of again or only afterwards', async (_, gone) => {
+  await comment('t1_a', HOUR_AGO)
+  expect(await counted()).toBe(1)
+  await gone()
+  expect(await counted()).toBe(0)
+  await comment('t1_a', HOUR_AGO)
+  expect(await counted()).toBe(0)
+  await modAction('approvecomment')
+  expect(await counted()).toBe(1)
+})
+
+test('enabled again, the app starts counting over', async () => {
+  await comment('t1_a', HOUR_AGO)
+  await redis.set('comments-counted-from', '1')
+  await modAction('dev_platform_app_enabled')
+  const { body } = await call('/external/comments-since', { since: 1 })
+  expect(body.created_utc).toEqual([])
+  expect(body.counted_from).toBeGreaterThan(HOUR_AGO)
+})
+
+test('comments kept long enough go as new ones come, without the server asking', async () => {
+  await redis.zAdd('comments', { member: 't1_old', score: HOUR_AGO - 91 * 86400 })
+  await comment('t1_a', HOUR_AGO)
+  expect(await redis.zCard('comments')).toBe(1)
 })

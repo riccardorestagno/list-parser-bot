@@ -4,7 +4,9 @@ Only bot/helpers/reddit.py uses this. The app remembers what it posted and gives
 again, so a request whose answer was lost is simply sent again.
 """
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass, fields
+from types import SimpleNamespace
 from typing import Any
 
 import requests
@@ -91,6 +93,32 @@ class DevvitApp:
                 raise RuntimeError(f"Posted https://www.reddit.com{post.permalink}, but Reddit's app couldn't set its "
                                    "flair: its account must be a moderator who may")
         return post
+
+    def notify(self, subject: str, text: str) -> None:
+        """Puts a message among the subreddit's modmail notifications, for its moderators. A lost answer can put it there twice,
+        which beats not at all: they hear of a failure once."""
+
+        self._ask("notify", {"subject": subject, "text": text})
+
+    def members(self) -> int:
+        return self._ask("members", {})[0]["members"]
+
+    # The two below give what PRAW's listings do of each item, newest first, as far as the counts need: up to the first
+    # item before ``since``. Like PRAW's, they ask Reddit nothing until they're read
+
+    def posts_since(self, since: float) -> Iterator[SimpleNamespace]:
+        for post in self._ask("posts-since", {"since": since})[0]["posts"]:
+            yield SimpleNamespace(created_utc=post["created_utc"], banned_by=post["removed"])
+
+    def removals_since(self, action: str, since: float) -> Iterator[SimpleNamespace]:
+        for removal in self._ask("removals-since", {"action": action, "since": since})[0]["removals"]:
+            yield SimpleNamespace(created_utc=removal["created_utc"], target_fullname=removal["target_fullname"])
+
+    def comments_since(self, since: float) -> tuple[list[SimpleNamespace], float]:
+        """The comments still up made since then, and when the app began to count them."""
+
+        answer, _ = self._ask("comments-since", {"since": since})
+        return [SimpleNamespace(created_utc=made) for made in answer["created_utc"]], answer["counted_from"]
 
     def _ask(self, endpoint: str, body: dict[str, Any]) -> tuple[dict[str, Any], int]:
         """The app's answer and how many tries it took, asking again when it couldn't give one. In the end,

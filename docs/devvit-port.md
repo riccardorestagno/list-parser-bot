@@ -18,11 +18,11 @@ Every use of Reddit is in `server/bot/helpers/reddit.py`.
 |---|---|---|---|
 | Reads the latest 100 posts (`recent_posts`): which articles were posted, each post's score, comments and flair | `subreddit.new` | `reddit.getNewPosts` | Low. To check in the playtest: a link with `&` reads back unchanged, and removed posts are listed, as they are for a moderator today |
 | Posts a list, then sets its flair (`post_to_reddit`) | `subreddit.submit`, `submission.mod.flair` | `reddit.submitPost`, `reddit.setPostFlair` | The app's account must be a moderator to set flairs. Posts come from the app's account |
-| Messages the moderator when something starts failing (`send_error_message`) | `redditor.message` | `reddit.modMail.createModNotification`, or `reddit.sendPrivateMessage` | Low |
+| Messages the moderator when something starts failing (`send_error_message`) | `redditor.message` | `reddit.modMail.createModNotification`, as Reddit's docs ask of a message to a moderator | It reaches every moderator's modmail, not one inbox. If the app itself is what fails, no message can go: the page shows it |
 | Counts the members | `subreddit.subscribers` | `reddit.getSubredditInfoByName` (`subscribersCount`) | Low |
 | Counts each day's posts | `subreddit.new`, up to 1,000 | `reddit.getNewPosts`, up to 1,000 | 10 requests to Reddit inside the 30 seconds a call may take |
 | Counts each day's removed posts and comments | `subreddit.mod.log` | `reddit.getModerationLog` by type | The same. Needs the app to be a moderator |
-| Counts each day's comments | `subreddit.comments` | **No such call**: `reddit.getComments` takes one post. Count them as they come, with the `onCommentCreate` and `onCommentDelete` triggers | Counts start on the day the app is installed |
+| Counts each day's comments | `subreddit.comments` | **No such call**: `reddit.getComments` takes one post. Count them as they come, with triggers | Counts start on the day the app is installed |
 | Reads each day's visits, unique visitors and who joined | `subreddit.traffic` | **No such call.** Reddit's own protocol files have one (`SubredditAboutTraffic`), but its client doesn't offer it | Lost unless Reddit opens it. "Left" goes with "joined"; the change in members stays |
 
 Nothing else moves: the parsers, the schedule, SQLite, the page and its sign-in don't touch Reddit.
@@ -33,12 +33,16 @@ One behaviour at a time. Each step leaves PRAW working until the last.
 
 1. **Reading and posting** (done, not tried on Reddit): the endpoints `recent-posts` and `post-list`, and the server's
    `LISTBOT_REDDIT_THROUGH`, which is `praw` until changed.
-2. **Try it on a test subreddit** (the owner): create the app, playtest, sweep into it by hand.
-3. **The message to the moderator**: an endpoint `notify`, used when the server is set to `devvit`.
-4. **The insights**: an endpoint giving the members, posts and removals by day, and the comments counted by the
-   triggers. The page already shows a dash for a number Reddit doesn't give.
+2. **Try it on a test subreddit** (the owner): create the app, playtest, sweep into it by hand. Reddit's docs leave
+   these open, so look at each: a link with `&` reads back unchanged; a post and a comment that AutoModerator filters,
+   or a moderator removes, count as removed; disabling then enabling the app starts the count of comments over; a
+   missing permission is told as a failure, not as Reddit out of reach.
+3. **The message to the moderator** (done, not tried on Reddit): the endpoint `notify`.
+4. **The insights** (done, not tried on Reddit): the endpoints `members`, `posts-since`, `removals-since` and
+   `comments-since`, whose comments the triggers note as they come. The page already shows a dash for a number Reddit
+   doesn't give.
 5. **Review and install** (the owner): `devvit publish`, install on r/buzzfeedbot, check the app's account is a
-   moderator who may set flairs.
+   moderator who may set flairs. At least a day before the next step: comments are counted from the day after.
 6. **Switch** the deployed API to `devvit`, and watch it for a week with PRAW still there to go back to.
 7. **Remove PRAW** and the Reddit account's settings.
 

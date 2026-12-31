@@ -1,7 +1,9 @@
 /** Reading the subreddit's posts, and posting a list to it once, however many times it's asked to. */
 import { randomUUID } from 'node:crypto'
 
-import { context, reddit, redis } from '@devvit/web/server'
+import { reddit, redis } from '@devvit/web/server'
+
+import { here } from './subreddit'
 
 /** The most Reddit lists in one request, and as many as the bot's server looks back. */
 export const RECENT_POSTS = 100
@@ -30,13 +32,6 @@ export class PostRefused extends Error {}
 
 /** An earlier request may have made the post, and the subreddit doesn't show it (yet): posting now could be twice. */
 export class OutcomeUnknown extends Error {}
-
-/** The subreddit the app was called on. Without its name, Reddit would list every subreddit's posts, and no article
- * would look posted before. */
-function here(): string {
-  if (!context.subredditName) throw new Error("Reddit didn't say which subreddit this is for")
-  return context.subredditName
-}
 
 /** A post under the names Reddit's own API gives its fields, which the bot's server already reads. */
 function describe(post: RedditPost, flair = post.flair?.text) {

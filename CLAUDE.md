@@ -26,7 +26,7 @@ client/src/              React 19 + TypeScript + Vite + Tailwind
   utils/format.ts        times, durations and lists in words
 devvit/                  the app that runs on Reddit (TypeScript, Devvit) and will take PRAW's place
   devvit.json            its name, permissions and the endpoints the server calls
-  src/server/app.ts      the endpoints: check what's sent, answer; posts.ts does the work
+  src/server/app.ts      the endpoints: check what's sent, answer; posts.ts posts, insights.ts counts
 docs/devvit-port.md      the plan of that move: what's done, what's left, what Reddit must allow
 deploy/azure/            Azure setup scripts (the API; the site is the dashboard's)
 ```

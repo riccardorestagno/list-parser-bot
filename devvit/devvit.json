@@ -7,11 +7,45 @@
     "externalEndpoints": {
       "recentPosts": {
         "endpoint": "/external/recent-posts",
-        "scopes": ["global"]
+        "scopes": [
+          "global"
+        ]
       },
       "postList": {
         "endpoint": "/external/post-list",
-        "scopes": ["global"]
+        "scopes": [
+          "global"
+        ]
+      },
+      "notify": {
+        "endpoint": "/external/notify",
+        "scopes": [
+          "global"
+        ]
+      },
+      "members": {
+        "endpoint": "/external/members",
+        "scopes": [
+          "global"
+        ]
+      },
+      "postsSince": {
+        "endpoint": "/external/posts-since",
+        "scopes": [
+          "global"
+        ]
+      },
+      "removalsSince": {
+        "endpoint": "/external/removals-since",
+        "scopes": [
+          "global"
+        ]
+      },
+      "commentsSince": {
+        "endpoint": "/external/comments-since",
+        "scopes": [
+          "global"
+        ]
       }
     }
   },
@@ -21,6 +55,14 @@
     },
     "reddit": true,
     "redis": true
+  },
+  "triggers": {
+    "onAppInstall": "/internal/on-app-install",
+    "onAppUpgrade": "/internal/on-app-upgrade",
+    "onCommentCreate": "/internal/on-comment-create",
+    "onCommentDelete": "/internal/on-comment-delete",
+    "onAutomoderatorFilterComment": "/internal/on-comment-filter",
+    "onModAction": "/internal/on-mod-action"
   },
   "scripts": {
     "dev": "vite build --watch",

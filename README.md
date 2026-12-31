@@ -152,8 +152,10 @@ yarn build                        # type-check + build
 ```
 
 It's off until `LISTBOT_REDDIT_THROUGH=devvit`: until then the API uses PRAW alone. It uses one of
-the two at a time, and never falls back on the other when one fails. The insights and the messages
-to the moderator still go through PRAW either way, so keep the Reddit account's settings.
+the two at a time, and never falls back on the other when one fails. With the app, the page
+has no visits and doesn't say who joined or left (Reddit doesn't give an app those), comments are
+counted from the day after the app is installed, and failures go to the subreddit's modmail rather
+than in a private message.
 
 To try it, once Reddit has granted the app External Endpoints, in PowerShell from `devvit\`:
 
@@ -169,6 +171,7 @@ app's Developer Settings, put it in `server/.env` with the test subreddit's addr
 
 ```powershell
 python -m dev.sweep --dry-run     # reads the test subreddit through the app, posts nothing
+python -m dev.insights            # the insights the app gives
 python -m dev.sweep               # posts there
 ```
 

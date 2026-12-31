@@ -155,7 +155,7 @@ def test_after_a_sweep_posts_the_dashboard_counts_its_turn(client, no_runs, no_p
     reddit = fake_reddit([reddit_post(site, reddit_id=site, hours_old=48 + n)
                           for n, site in enumerate(["Cracked", "Screen Rant", "Business Insider"])])
     monkeypatch.setattr(controller, "connect_to_reddit", lambda: reddit)
-    monkeypatch.setattr("bot.helpers.reddit.connect_with_praw", lambda: reddit)  # reading the insights signs in again
+    monkeypatch.setattr("bot.helpers.reddit.connect_to_reddit", lambda: reddit)  # reading the insights signs in again
     found = (Article("21 Owls", "https://www.buzzfeed.com/owls"), "1. A\n")
     monkeypatch.setattr(controller, "find_new_list",
                         lambda website, posted_before: found if website == ArticleType.BuzzFeed else None)

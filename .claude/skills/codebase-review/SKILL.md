@@ -62,7 +62,7 @@ gh api 'repos/riccardorestagno/list-parser-bot/pulls/<number>/files' --jq '.[].f
    4. **Record of sweeps**: `services/runs.py`, `services/status.py`, `services/engagement.py` (the posts' engagement each sweep read), `services/insights.py` (the subreddit day by day), `db/migrations.py`.
    5. **Client core**: `client/src/App.tsx`, `utils/api.ts`, `utils/auth.ts`, `utils/format.ts`; then **client screens**, `features/`.
    6. **CI and deploy**: `.github/workflows/`, `deploy/azure/`, `server/dev/package.py` (it builds the zip production runs).
-   7. **Devvit app**, what runs on Reddit and posts there: `devvit/src/server/posts.ts`, `app.ts`, `devvit.json`.
+   7. **Devvit app**, what runs on Reddit and posts there: `devvit/src/server/posts.ts`, `insights.ts`, `app.ts`, `devvit.json`.
    8. **Other server code**, about 2k tokens: `api/routes/`, `schemas/`, `dev/sweep.py` (the sweep run by hand, which posts without `--dry-run`), `dev/insights.py` (only reads).
 
    Their paths are `coverage.md`'s areas.
