@@ -49,6 +49,14 @@ REDDIT_USER_AGENT = os.getenv("LISTBOT_REDDIT_USER_AGENT", "")
 REDDIT_USERNAME = os.getenv("LISTBOT_REDDIT_USERNAME", "")
 REDDIT_PASSWORD = os.getenv("LISTBOT_REDDIT_PASSWORD", "")
 
+# How the bot reads the subreddit and posts to it, one or the other, never both: "praw", with the account above, or
+# "devvit", through the app in devvit/, which runs on Reddit and has an account of its own
+REDDIT_THROUGH = (os.getenv("LISTBOT_REDDIT_THROUGH") or "praw").strip().lower()
+# Where the app answers, for one subreddit: https://<app>-<subreddit id>-external.devvit.net
+DEVVIT_URL = os.getenv("LISTBOT_DEVVIT_URL", "").strip().rstrip("/")
+# Made in the app's Developer Settings (devvit_at_...)
+DEVVIT_TOKEN = os.getenv("LISTBOT_DEVVIT_TOKEN", "").strip()
+
 # --- Sign-in --------------------------------------------------------------------
 # People sign in on the tools dashboard (riccardorestagno.com/tools/login), whose API signs
 # a token naming the apps the account may open. This API checks it with the dashboard's

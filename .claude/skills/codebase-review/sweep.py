@@ -45,7 +45,7 @@ FETCH_HOME = "bot/helpers/list_validation_methods.py"  # every page is fetched b
 CONFIG = "bot/config.py"  # the archive links the parsers import
 DB = re.compile(r"(^|\.)(conn|connection|cursor|db)$")  # names a connection goes by
 CONNECT = {"connect", "sqlite3.connect"}  # how a connection is opened (db/session.py)
-POSTS = {"post_to_reddit", "submit"}  # what posts to Reddit (messaging the moderator isn't posting)
+POSTS = {"post_to_reddit", "submit", "post_list"}  # what posts to Reddit (messaging the moderator isn't posting)
 SECRET = re.compile(r"(secret|password|token|credential|client_id|public_key|private_key)", re.I)
 # The API deployed two ways, by GitHub and by hand, running the same Azure CLI steps in bash and in PowerShell
 DEPLOY_TWINS = [".github/workflows/deploy.yml", "deploy/azure/deploy.ps1", "deploy/azure/common.ps1"]
@@ -55,8 +55,8 @@ COVERED = ["api", "services", "bot", "db"]  # what coverage measures
 DATA_ENV = "LISTBOT_DATA_DIR"  # where the server keeps its data, pointed at a temporary folder to time its start
 QUIET_ENV = {"LISTBOT_ENV_FILE": "", "LISTBOT_SCHEDULE_ENABLED": "false"}  # no .env, no schedule, while timing it
 RISKY = [  # files whose untested lines `tests` lists: posting, the schedule, the record of sweeps, sign-in
-    "bot/controller.py", "bot/helpers/reddit.py", "bot/helpers/list_validation_methods.py", "services/sweep.py",
-    "services/scheduler.py", "services/runs.py", "services/auth.py", "api/auth.py", "services/engagement.py",
+    "bot/controller.py", "bot/helpers/reddit.py", "bot/helpers/devvit.py",
+    "bot/helpers/list_validation_methods.py", "services/sweep.py", "services/scheduler.py", "services/runs.py", "services/auth.py", "api/auth.py", "services/engagement.py",
     "services/insights.py", "bot/helpers/engagement.py",
 ]
 FIX = re.compile(r"\b(fix|race|leak|double|twice|wrong|broken|lost|stuck|stop|keep|failing|out of reach|"

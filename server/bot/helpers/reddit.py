@@ -7,9 +7,11 @@ import praw
 
 from bot.config import post_previously_made_search_limit, subreddit
 from bot.helpers.activity import DayActivity
+from bot.helpers.devvit import DevvitApp
 from bot.helpers.enums import convert_enum_to_string
 from bot.helpers.post import RedditPost
-from settings import REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET, REDDIT_PASSWORD, REDDIT_USER_AGENT, REDDIT_USERNAME
+from settings import (REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET, REDDIT_PASSWORD, REDDIT_THROUGH, REDDIT_USER_AGENT,
+                      REDDIT_USERNAME)
 
 # The most of anything Reddit lists, 100 a request, the deleted ones it leaves out included. So a listing that ends
 # after this many or more may have been cut short; one ending sooner had no more to give
@@ -22,7 +24,19 @@ COMMENT_REMOVALS = ("removecomment", "spamcomment")
 
 
 def connect_to_reddit():
-    """Connects the bot to the Reddit client."""
+    """What the bot reads the subreddit and posts with: PRAW, or Reddit's app when the settings say so. One of the two,
+    and never the other in its place when it fails, or both could post the same list."""
+
+    if REDDIT_THROUGH == "devvit":
+        return DevvitApp()
+    if REDDIT_THROUGH != "praw":
+        raise RuntimeError(f'LISTBOT_REDDIT_THROUGH must be "praw" or "devvit", not "{REDDIT_THROUGH}"')
+    return connect_with_praw()
+
+
+def connect_with_praw():
+    """Connects the bot to the Reddit client. The insights and the messages to the moderator always use it: the app
+    doesn't do those yet, and neither posts."""
 
     if not all((REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET, REDDIT_USER_AGENT, REDDIT_USERNAME, REDDIT_PASSWORD)):
         raise RuntimeError("The bot's Reddit account isn't set up: it needs LISTBOT_REDDIT_CLIENT_ID, "
@@ -38,6 +52,8 @@ def connect_to_reddit():
 def recent_posts(reddit, limit=post_previously_made_search_limit):
     """The subreddit's newest posts, newest first, in one request."""
 
+    if isinstance(reddit, DevvitApp):
+        return reddit.recent_posts(limit)
     return list(reddit.subreddit(subreddit).new(limit=limit))
 
 
@@ -60,9 +76,13 @@ def post_to_reddit(headline, main_text, link, website, reddit=None) -> RedditPos
 
     reddit = reddit or connect_to_reddit()
 
-    submission = reddit.subreddit(subreddit).submit(title=headline, selftext=f"{main_text}\n[Link to article]({link})")
+    text = f"{main_text}\n[Link to article]({link})"
     site = convert_enum_to_string(website)
-    submission.mod.flair(text=site)
+    if isinstance(reddit, DevvitApp):
+        submission = reddit.post_list(headline, text, link, site)
+    else:
+        submission = reddit.subreddit(subreddit).submit(title=headline, selftext=text)
+        submission.mod.flair(text=site)
 
     return RedditPost(reddit_id=submission.id, site=site, title=headline,
                       reddit_url=f"https://www.reddit.com{submission.permalink}", posted_at=datetime.now(UTC),
@@ -140,7 +160,7 @@ def read_activity(since: date, reddit=None) -> dict[date, DayActivity]:
     """The subreddit day by day: its visits, posts and comments from ``since`` to yesterday, the last full day, and
     its members today."""
 
-    community = (reddit or connect_to_reddit()).subreddit(subreddit)
+    community = (reddit or connect_with_praw()).subreddit(subreddit)
     today = datetime.now(UTC).date()
     last = today - timedelta(days=1)
     # First, and not let off: when even this fails, Reddit is out of reach and there's nothing to keep
@@ -162,6 +182,6 @@ def read_activity(since: date, reddit=None) -> dict[date, DayActivity]:
 
 def send_error_message(stack_trace):
     """If a runtime error has occurred, PM a mod with the error details."""
-    reddit = connect_to_reddit()
+    reddit = connect_with_praw()
 
     reddit.redditor('Improbably_wrong').message(f'ERROR - r/{subreddit}', stack_trace)

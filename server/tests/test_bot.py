@@ -347,6 +347,6 @@ def test_a_post_holds_the_list_then_the_article_with_its_sites_flair(monkeypatch
 
 def test_an_error_goes_to_the_moderator(monkeypatch):
     reddit = fake_reddit()
-    monkeypatch.setattr(reddit_helper, "connect_to_reddit", lambda: reddit)
+    monkeypatch.setattr(reddit_helper, "connect_with_praw", lambda: reddit)
     reddit_helper.send_error_message("Traceback (most recent call last): ...")
     assert reddit.messages == [("Improbably_wrong", "ERROR - r/buzzfeedbot", "Traceback (most recent call last): ...")]

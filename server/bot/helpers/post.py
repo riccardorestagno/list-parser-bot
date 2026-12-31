@@ -10,6 +10,10 @@ class Article:
     link: str
 
 
+class AlreadyPosted(Exception):
+    """The article was posted before, though the subreddit's posts no longer show it (a post deleted or taken down)."""
+
+
 @dataclass(frozen=True)
 class Post:
     """A list article a sweep found, and the Reddit post made of it (None when the sweep only looked)."""

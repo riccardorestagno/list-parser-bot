@@ -1,0 +1,29 @@
+{
+  "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
+  "name": "list-parser-bot",
+  "server": {
+    "dir": "dist/server",
+    "entry": "index.cjs",
+    "externalEndpoints": {
+      "recentPosts": {
+        "endpoint": "/external/recent-posts",
+        "scopes": ["global"]
+      },
+      "postList": {
+        "endpoint": "/external/post-list",
+        "scopes": ["global"]
+      }
+    }
+  },
+  "permissions": {
+    "http": {
+      "enable": false
+    },
+    "reddit": true,
+    "redis": true
+  },
+  "scripts": {
+    "dev": "vite build --watch",
+    "build": "vite build"
+  }
+}

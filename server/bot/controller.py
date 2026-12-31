@@ -12,7 +12,7 @@ import bot.helpers.list_validation_methods as lvm
 from bot.config import active_sites, pause_before_each_article
 from bot.helpers.engagement import order_sites
 from bot.helpers.enums import *
-from bot.helpers.post import Post, RedditPost, SiteSearch
+from bot.helpers.post import AlreadyPosted, Post, RedditPost, SiteSearch
 from bot.helpers.reddit import connect_to_reddit, post_to_reddit, read_post, recent_posts
 from bot.parsers import businessinsider, buzzfeed, cracked, screenrant
 
@@ -112,7 +112,11 @@ def sweep(create_post=True, sites=None, websites=None, posts=None):
                 article, article_list_text = found
                 if not create_post:
                     return Post(website_name, article.title, article.link)
-                made = post_to_reddit(article.title, article_list_text, article.link, website, reddit)
+                try:
+                    made = post_to_reddit(article.title, article_list_text, article.link, website, reddit)
+                except AlreadyPosted:
+                    print(f"Passing over {article.link}: it was posted before, and its post is gone")
+                    continue
                 if posts is not None:
                     # Newest first, as the listing gives them: the next sweep's order counts this post's turn
                     posts.insert(0, made)

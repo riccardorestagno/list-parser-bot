@@ -46,7 +46,7 @@ jobs:
         run: |
           if [ "$EVENT" != pull_request ] || [ "$BASE" = main ]; then
             echo "Everything runs ($EVENT${BASE:+ into $BASE})"
-            { echo "server=true"; echo "client=true"; } >> "$GITHUB_OUTPUT"
+            { echo "server=true"; echo "client=true"; echo "devvit=true"; } >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files=$(git diff --name-only "origin/$BASE...HEAD")
@@ -54,9 +54,10 @@ jobs:
           touches() { grep -qE "$1" <<< "$files" && echo true || echo false; }
           server=$(touches '^server/')
           client=$(touches '^client/')
-          if [ "$(touches '^\.github/workflows/ci\.yml$')" = true ]; then server=true; client=true; fi
-          echo "server: $server, client: $client"
-          { echo "server=$server"; echo "client=$client"; } >> "$GITHUB_OUTPUT"
+          devvit=$(touches '^devvit/')
+          if [ "$(touches '^\.github/workflows/ci\.yml$')" = true ]; then server=true; client=true; devvit=true; fi
+          echo "server: $server, client: $client, devvit: $devvit"
+          { echo "server=$server"; echo "client=$client"; echo "devvit=$devvit"; } >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-python@v7
         if: steps.changes.outputs.server == 'true'
@@ -72,11 +73,13 @@ jobs:
           python -m pytest -q
 
       - uses: actions/setup-node@v7
-        if: steps.changes.outputs.client == 'true'
+        if: steps.changes.outputs.client == 'true' || steps.changes.outputs.devvit == 'true'
         with:
           node-version: 24
           cache: yarn
-          cache-dependency-path: client/yarn.lock
+          cache-dependency-path: |
+            client/yarn.lock
+            devvit/yarn.lock
       - name: Test and build the web app
         if: steps.changes.outputs.client == 'true'
         working-directory: client
@@ -95,6 +98,15 @@ jobs:
           else
             yarn test --run
           fi
+          yarn build
+
+      # Only tested and built: the owner uploads it to Reddit from their computer (README.md, The Devvit app)
+      - name: Test and build the Devvit app
+        if: steps.changes.outputs.devvit == 'true'
+        working-directory: devvit
+        run: |
+          yarn install --frozen-lockfile
+          yarn test --run
           yarn build
 
       # The committed server/ with its packages built for App Service, which installs nothing (dev/package.py)

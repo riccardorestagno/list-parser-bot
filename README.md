@@ -110,6 +110,7 @@ yarn dev                          # http://localhost:5175, /api proxied to the A
 cd server && python -m pytest -q       # server tests (pip install pytest first)
 cd client && yarn test --run           # client tests (vitest)
 cd client && yarn build                # type-check + build; CI runs this
+cd devvit && yarn test --run           # the Devvit app's tests
 ```
 
 The tests never reach Reddit or the sites: the sweep is replaced with stand-ins.
@@ -135,6 +136,41 @@ git config core.hooksPath .githooks
     that build in place. A release from `develop` raises the minor number, a
     `hotfix/` the patch, and a pull request labelled `release:major` the major.
   - **Dependabot** opens weekly update pull requests into `develop`, for versions at least 5 days old (14 for a major).
+
+## The Devvit app
+
+Reddit ends the public Data API, which the bot uses through PRAW, in March 2027. `devvit/` is the
+app that takes its place: it runs on Reddit, and the API asks it to read the subreddit and to
+post. The plan, what's done and what Reddit must allow first are in
+[docs/devvit-port.md](docs/devvit-port.md).
+
+```bash
+cd devvit
+yarn install
+yarn test --run                   # never reaches Reddit
+yarn build                        # type-check + build
+```
+
+It's off until `LISTBOT_REDDIT_THROUGH=devvit`: until then the API uses PRAW alone. It uses one of
+the two at a time, and never falls back on the other when one fails. The insights and the messages
+to the moderator still go through PRAW either way, so keep the Reddit account's settings.
+
+To try it, once Reddit has granted the app External Endpoints, in PowerShell from `devvit\`:
+
+```powershell
+npx devvit login
+npx devvit upload                 # adds the app to your Reddit developer account, and makes a private test subreddit
+npx devvit playtest               # installs it there and shows its logs
+```
+
+`name` in `devvit/devvit.json` must be the app's name at developers.reddit.com. Make a token in the
+app's Developer Settings, put it in `server/.env` with the test subreddit's address (see
+`server/.env.example`), then, in PowerShell from `server\` with the virtual environment on:
+
+```powershell
+python -m dev.sweep --dry-run     # reads the test subreddit through the app, posts nothing
+python -m dev.sweep               # posts there
+```
 
 ## Sign-in
 
@@ -215,6 +251,9 @@ Every setting is optional but the Reddit account; put them in `server/.env` (see
 | Variable | Default | Purpose |
 | -------- | ------- | ------- |
 | `LISTBOT_REDDIT_CLIENT_ID`, `_CLIENT_SECRET`, `_USER_AGENT`, `_USERNAME`, `_PASSWORD` | empty | The Reddit account the bot posts as (a "script" app at https://www.reddit.com/prefs/apps) |
+| `LISTBOT_REDDIT_THROUGH` | `praw` | `devvit` reads the subreddit and posts through the app in `devvit/`, as the app's account |
+| `LISTBOT_DEVVIT_URL` | empty | The app's address for the subreddit: `https://<app>-<subreddit id>-external.devvit.net` |
+| `LISTBOT_DEVVIT_TOKEN` | empty | A token made in the app's Developer Settings. A secret |
 | `LISTBOT_SCHEDULE_ENABLED` | `false` | `true` sweeps on the schedule, posting to Reddit: the deployed API |
 | `LISTBOT_SWEEP_MINUTES` | `90` | Minutes from the start of one sweep to the start of the next |
 | `LISTBOT_DATA_DIR` | `server/data` | Where the record of sweeps lives |

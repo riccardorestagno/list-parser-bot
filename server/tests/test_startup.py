@@ -8,7 +8,8 @@ from pathlib import Path
 SERVER_DIR = Path(__file__).resolve().parent.parent
 
 # What only a sweep needs
-SWEEP_ONLY = ("praw", "prawcore", "bs4", "langdetect", "requests", "bot.controller", "bot.helpers.reddit")
+SWEEP_ONLY = ("praw", "prawcore", "bs4", "langdetect", "requests", "bot.controller", "bot.helpers.reddit",
+              "bot.helpers.devvit")
 
 
 def test_the_api_starts_without_loading_the_bot():

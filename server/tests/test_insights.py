@@ -230,7 +230,7 @@ def quiet_sweep(create_post=True, sites=None, posts=None):
 def test_a_sweep_keeps_what_it_read(client, no_runs, no_days, monkeypatch):
     monkeypatch.setattr(sweep_module, "sweep", quiet_sweep)
     traffic = [traffic_day(ago(back), 5, 10, 1) for back in range(1, 60)]
-    monkeypatch.setattr(reddit_helper, "connect_to_reddit",
+    monkeypatch.setattr(reddit_helper, "connect_with_praw",
                         lambda: fake_reddit(posts=[made(1), made(2)], traffic=traffic))
     run_sweep()
     week = shown(client, 7)
@@ -256,7 +256,7 @@ def test_a_sweep_reddit_cut_short_doesnt_ask_it_for_more(no_runs, monkeypatch):
 
 
 def test_by_hand_it_says_what_reddit_gives_and_keeps_nothing(no_days, monkeypatch, capsys):
-    monkeypatch.setattr(reddit_helper, "connect_to_reddit",
+    monkeypatch.setattr(reddit_helper, "connect_with_praw",
                         lambda: fake_reddit(traffic=[traffic_day(ago(back), 5, 10, 1) for back in range(1, 60)]))
     by_hand.main()
     printed = capsys.readouterr().out

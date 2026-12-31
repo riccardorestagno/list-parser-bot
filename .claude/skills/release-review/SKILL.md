@@ -27,7 +27,7 @@ git rev-parse --short origin/develop     # <develop>
 git log --oneline origin/main..origin/develop
 git log --oneline --no-merges origin/develop..origin/main
 git diff --stat origin/main...origin/develop
-git diff --shortstat origin/main...origin/develop -- server client/src deploy .github ':!server/tests' ':!*.test.ts' ':!*.test.tsx'     # its size, for step 2
+git diff --shortstat origin/main...origin/develop -- server client/src devvit/src deploy .github ':!server/tests' ':!*.test.ts' ':!*.test.tsx'     # its size, for step 2
 ```
 
 - **Nothing to release:** stop if `origin/main..origin/develop` is empty.

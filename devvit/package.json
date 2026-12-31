@@ -1,0 +1,24 @@
+{
+  "name": "list-parser-bot-devvit",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc && vite build",
+    "test": "vitest"
+  },
+  "dependencies": {
+    "@devvit/web": "0.15.9",
+    "@hono/node-server": "^2.2.0",
+    "hono": "^5.0.7"
+  },
+  "devDependencies": {
+    "@devvit/start": "0.15.9",
+    "@devvit/test": "0.15.9",
+    "@types/node": "^24.13.3",
+    "devvit": "0.15.9",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

@@ -13,6 +13,7 @@ lazy import prawcore
 lazy import requests
 
 lazy from bot.controller import NoArticlesFound, sweep
+lazy from bot.helpers.devvit import DevvitError
 from bot.helpers.post import RedditPost, SiteSearch
 lazy from bot.helpers.reddit import read_activity, send_error_message
 from schemas.enums import RunStatus
@@ -25,6 +26,9 @@ TEMPORARY_STATUSES = {500, 502, 503}
 # The same from a website, it asking the bot to slow down, or its firewall turning the bot away now and then (406:
 # BuzzFeed's, to some of the addresses Azure shares between its customers). A site that refuses for good is 403
 SITE_TEMPORARY_STATUSES = {406, 429, 500, 502, 503, 504}
+# The same from Reddit's app (devvit/), whose own 500 is a fault to hear about, or it not knowing yet whether an earlier request made the post (409): the next
+# sweep finds that post, or makes it
+APP_TEMPORARY_STATUSES = {409, 429, 502, 503, 504}
 
 # Reddit refuses a private message longer than this: a long traceback is cut in the middle, keeping who failed
 # (its start) and the error (its end)
@@ -35,6 +39,8 @@ MESSAGE_HEAD = 2_000
 def is_temporary(error: Exception) -> bool:
     if isinstance(error, prawcore.exceptions.ResponseException):
         return error.response.status_code in TEMPORARY_STATUSES
+    if isinstance(error, DevvitError):
+        return error.status in APP_TEMPORARY_STATUSES
     if isinstance(error, requests.exceptions.HTTPError):
         return error.response is not None and error.response.status_code in SITE_TEMPORARY_STATUSES
     return isinstance(error, (prawcore.exceptions.RequestException, requests.exceptions.ConnectionError,
@@ -47,7 +53,7 @@ def describe(error: Exception) -> str:
         return f"Reddit answered with HTTP {error.response.status_code}"
     if isinstance(error, requests.exceptions.HTTPError) and error.response is not None:
         return f"HTTP {error.response.status_code} from {error.response.url}"
-    if isinstance(error, NoArticlesFound):
+    if isinstance(error, (NoArticlesFound, DevvitError)):
         return str(error)
     return f"{type(error).__name__}: {error}"
 

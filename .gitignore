@@ -14,6 +14,11 @@
 /client/.env
 /client/.env.local
 
+# the Devvit app
+/devvit/node_modules
+/devvit/dist
+/devvit/.env
+
 # back-end
 __pycache__/
 *.pyc

@@ -24,6 +24,10 @@ client/src/              React 19 + TypeScript + Vite + Tailwind
   utils/api.ts, types.ts the API helpers (apiFetch sends the token) and shared types
   utils/auth.ts          the dashboard's token in the browser, sending people to sign in
   utils/format.ts        times, durations and lists in words
+devvit/                  the app that runs on Reddit (TypeScript, Devvit) and will take PRAW's place
+  devvit.json            its name, permissions and the endpoints the server calls
+  src/server/app.ts      the endpoints: check what's sent, answer; posts.ts does the work
+docs/devvit-port.md      the plan of that move: what's done, what's left, what Reddit must allow
 deploy/azure/            Azure setup scripts (the API; the site is the dashboard's)
 ```
 
@@ -37,11 +41,14 @@ cd server && python -m dev.insights    # the subreddit's insights as Reddit give
 cd client && yarn dev                  # web app on :5175, /api proxied to :8002
 cd client && yarn test --run           # client tests (vitest)
 cd client && yarn build                # type-check + build; CI runs this
+cd devvit && yarn test --run           # the Devvit app's tests (vitest, Reddit's own test harness)
+cd devvit && yarn build                # type-check + build into dist/
 ```
 
 ## Conventions
 
 - **Nothing posts to Reddit unless asked to**: the schedule is off unless `LISTBOT_SCHEDULE_ENABLED=true`, a dry run (`python -m dev.sweep --dry-run`, one site with `--site`) or a test finds without posting, and tests never reach Reddit or the live websites (they stub them).
+- **One way to Reddit at a time**: `LISTBOT_REDDIT_THROUGH` picks PRAW (the default) or the Devvit app for reading the subreddit and posting, and a failure of one never falls back on the other. The app must never post an article twice, whatever is retried: keep its claim before posting and its look at the subreddit's posts (`devvit/src/server/posts.ts`). Only the owner runs `devvit upload`, `playtest` or `publish`.
 - **Be gentle with the websites**: keep the pause before each article fetched (`bot/controller.py`), each parser's limit on articles searched, and the check against the subreddit's recent posts before an article is opened.
 - A new website gets its `ArticleType`, its settings in `bot/config.py` (active, archive link, limits), its module in `bot/parsers/` (`find_articles()` reads the archive, `get_article_list_text(link, count)` one article's list), and its place in the controller's `PARSERS`. A parser change keeps its article links exactly as they were: earlier posts' links are how the bot tells an article was posted before. The type's name is the post's flair, and the controller orders parsers by the flairs of the latest posts, so renaming one changes both.
 - Websites change their HTML: a parser fix stays within that parser, and says which website changed what.
@@ -65,7 +72,7 @@ cd client && yarn build                # type-check + build; CI runs this
 - **Routes don't import other routes.** Helpers two routes share live in `services/`; configuration lives in `settings.py`.
 - **Environment variables are read once, in `settings.py`**, prefixed `LISTBOT_`, never in route, service or `bot/` modules.
 - **`services/`, `bot/` and `db/` don't import from `api/` or FastAPI.** Services raise `AppError` (`services/errors.py`), never `HTTPException`; `api/errors.py` turns it into the same JSON. `bot/` knows nothing of runs or the database: `services/sweep.py` calls it and records what happened. `db/` takes no imports from `services/`.
-- **Parsers parse**: they fetch and read a website and return what they found; the controller decides what to open and posts. The rules a list must meet live in `bot/helpers/list_validation_methods.py`, and every Reddit call goes through `bot/helpers/reddit.py`.
+- **Parsers parse**: they fetch and read a website and return what they found; the controller decides what to open and posts. The rules a list must meet live in `bot/helpers/list_validation_methods.py`, and every Reddit call goes through `bot/helpers/reddit.py` (which alone uses `bot/helpers/devvit.py`, the calls to the Devvit app).
 - **One owner per transaction**: a service function that opens a connection (`db/session.py`) commits its unit of work once. Helpers that take a connection never commit.
 
 ## Working style
@@ -111,4 +118,4 @@ Work as the lead architect and reviewer: keep the hard reasoning in the main thr
 ## Saving context
 
 - `README.md` covers setup, usage and deploys. Grep for a heading (`grep -n '^#' README.md`) and read only that section.
-- Skip `__pycache__/`, `server/data/` (the record of sweeps), `server/venv/`, `client/node_modules/`, `.idea/`, `.vs/` and `server/.env` (the Reddit credentials).
+- Skip `__pycache__/`, `server/data/` (the record of sweeps), `server/venv/`, `client/node_modules/`, `devvit/node_modules/`, `devvit/dist/`, `.idea/`, `.vs/` and `server/.env` (the Reddit credentials).

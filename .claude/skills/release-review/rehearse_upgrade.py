@@ -298,6 +298,7 @@ def outside_world(pages: dict[str, str], listing: list) -> SimpleNamespace:
     reddit = fake_reddit(listing)
     lvm.page = page
     controller.connect_to_reddit = reddit_helper.connect_to_reddit = lambda: reddit
+    reddit_helper.connect_with_praw = lambda: reddit  # the insights and the moderator's messages
     controller.pause_before_each_article = 0
     return reddit
 

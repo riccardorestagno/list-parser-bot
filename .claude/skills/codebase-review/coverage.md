@@ -16,5 +16,6 @@ Mechanical sweeps: `98f42e6` (#30). Left out of the diffs, as is every PR whose 
 | Record of sweeps | `server/services/runs.py` `server/services/status.py` `server/services/engagement.py` `server/services/insights.py` `server/db/` | `b36b2e7` | 2026-11-30 | |
 | Client core | `client/src/App.tsx` `client/src/main.tsx` `client/src/utils/` | `b36b2e7` | 2026-11-30 | |
 | Client screens | `client/src/` | `b36b2e7` | 2026-11-30 | |
+| Devvit app | `devvit/` | never | | Runs on Reddit; its tests answer for Reddit |
 | CI and deploy | `.github/` `deploy/` `server/dev/package.py` | `b36b2e7` | 2026-11-30 | |
 | Other server code | `server/` | `b36b2e7` | 2026-11-30 | `api/routes/`, `schemas/`, `dev/sweep.py`, `dev/insights.py` |

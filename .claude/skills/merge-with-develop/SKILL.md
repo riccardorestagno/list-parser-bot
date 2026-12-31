@@ -148,6 +148,8 @@ Run the checks for whichever parts either side touched (CLAUDE.md, *Commands*):
 cd server && python -m pytest -q          # anything under server/ changed on either side
 cd client && yarn test --run              # anything under client/ changed on either side
 cd client && yarn build                   # type-check; CI runs this
+cd devvit && yarn test --run              # anything under devvit/ changed on either side
+cd devvit && yarn build                   # type-check; CI runs this
 ```
 
 Run the server's with its virtual environment (`server\venv\Scripts\python.exe` on Windows, `server/venv/bin/python` on Linux), or, in a cloud session, that of the venv `CLAUDE.md`'s *Python 3.15* rules have you make: the session's own `python` is older and fails on the first `lazy import`.
