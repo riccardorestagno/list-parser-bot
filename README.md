@@ -160,9 +160,9 @@ than in a private message.
 To try it, once Reddit has granted the app External Endpoints, in PowerShell from `devvit\`:
 
 ```powershell
-npx devvit login
-npx devvit upload                 # adds the app to your Reddit developer account, and makes a private test subreddit
-npx devvit playtest               # installs it there and shows its logs
+yarn devvit login                 # not npx devvit: yarn's launcher for it doesn't run on Windows
+yarn devvit upload                # adds the app to your Reddit developer account, and makes a private test subreddit
+yarn devvit playtest              # installs it there and shows its logs
 ```
 
 `name` in `devvit/devvit.json` must be the app's name at developers.reddit.com. Make a token in the

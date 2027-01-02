@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc && vite build",
+    "devvit": "node --no-warnings=ExperimentalWarning node_modules/devvit/bin/devvit.js",
     "test": "vitest"
   },
   "dependencies": {
