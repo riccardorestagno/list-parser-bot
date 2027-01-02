@@ -36,6 +36,7 @@ The name in brackets finds a kind's candidates: a `sweep.py` check, or a part of
 - **Memory read before it's bounded** [`unbounded-read` *(rough)*]: an upload read whole before its size is checked, a table loaded whole to count it, rows fetched with no `LIMIT`.
 - **In-memory state that only grows** [`growing-state`, `ruff` PLW0603]: a module-level dict keyed by something a visitor chooses (an email, an address).
 - **The client treating every failure as one kind** [`client-catch` *(rough)*, `client-fetch`]: a `catch` that signs out, clears state or redirects on a 5xx or a dropped connection as it would on a 401. Also a dropped connection shown in the browser's own words ("Failed to fetch"): a bare `fetch` past `apiFetch`, or `apiFetch`'s own outside its `try`.
+- **A failure the page shows only inside something closed**: a section that starts closed, or a tooltip. What stops the bot as a whole is said at the top of the page too, as `RunsPage` does with `stoppedSweep`: the message to the moderator goes through Reddit, so it can't be counted on when Reddit refuses the bot.
 - **Bytes read as text** [`client-bytes`]: `atob` gives one character per byte, so a name with an accent in a token comes out garbled. Decode the bytes with `TextDecoder`, as `readPerson` does.
 - **A connection or cursor left open** on an error path, or a transaction left uncommitted across a slow call [`tests`: warnings].
 - **Days counted in the wrong time zone** [`utc-date`, `ruff` DTZ005]: `.date()` on a UTC time where the local day is meant.
