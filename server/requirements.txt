@@ -8,7 +8,7 @@ charset-normalizer==3.5.3
 click==8.5.1
 cryptography==51.0.1
 defusedxml==0.7.1
-fastapi==0.168.3
+fastapi==0.169.0
 h11==0.16.0
 httpcore==1.0.9
 httpx==0.29.0
@@ -22,7 +22,7 @@ pycparser==3.12
 pydantic==2.14.4
 pydantic_core==2.50.5
 PyJWT==2.15.1
-python-dotenv==1.2.4
+python-dotenv==1.2.5
 requests==2.34.2
 six==1.17.0
 soupsieve==4.1.6

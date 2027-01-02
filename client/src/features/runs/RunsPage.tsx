@@ -1,12 +1,15 @@
 import { Clock, RefreshCw } from 'lucide-react';
 import { EngagementSection } from '@/features/engagement/EngagementSection';
+import { TopPostsSection } from '@/features/engagement/TopPostsSection';
 import { InsightsSection } from '@/features/insights/InsightsSection';
+import { CollapsibleSection } from '@/features/section/CollapsibleSection';
 import { APP_VERSION } from '@/utils/constants';
-import { formatEvery, formatSince, formatTime, formatUntil, listNames } from '@/utils/format';
+import { formatEvery, formatSince, formatTime, formatUntil, formatWhen, listNames } from '@/utils/format';
 import { card } from '@/utils/styles';
-import type { BotStatus, SiteProblem } from '@/utils/types';
+import type { BotStatus, SiteError } from '@/utils/types';
 import { RunItem } from './RunItem';
 import { siteErrorLook } from './siteErrors';
+import { stoppedSweep } from './stoppedSweep';
 import { useRuns } from './useRuns';
 
 /** When the next sweep is, or that this server doesn't sweep on its own. */
@@ -41,31 +44,27 @@ const NextSweep = ({ status, sweeping }: { status: BotStatus; sweeping: boolean 
   );
 };
 
-/** The sites whose latest search went wrong. Each goes once a sweep searches it and finds it working. */
-const SiteProblems = ({ problems }: { problems: SiteProblem[] }) => (
-  <ul className="mt-2 space-y-1 text-sm">
-    {problems.map((problem) => {
-      const look = siteErrorLook(problem.status);
-      const Icon = look.icon;
-      return (
-        <li key={problem.site} className={`flex items-start gap-1.5 ${look.color}`}>
-          <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          <span className="min-w-0 break-words">
-            <span className="font-medium">
-              {problem.site} {look.inHeader} {formatSince(problem.since)}
-            </span>
-            : {problem.error}
-          </span>
-        </li>
-      );
-    })}
-  </ul>
-);
+/** One thing going wrong: what, in bold, then why. */
+const Problem = ({ status, what, error }: { status: SiteError['status']; what: string; error: string }) => {
+  const look = siteErrorLook(status);
+  const Icon = look.icon;
+  return (
+    <li className={`flex items-start gap-1.5 ${look.color}`}>
+      <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+      <span className="min-w-0 break-words">
+        <span className="font-medium">{what}</span>: {error}
+      </span>
+    </li>
+  );
+};
 
-/** The bot's page: what it does, which sites are failing, when it next sweeps, how the subreddit and the bot's posts
- *  do, and how the latest sweeps went. */
+/** The bot's page: what it does, whether the last sweep or a site is failing, when it next sweeps, how the subreddit
+ *  and the bot's posts do, and how the latest sweeps went. */
 export const RunsPage = () => {
   const { runs, status, engagement, insights, error, loading, reload } = useRuns();
+  const stopped = stoppedSweep(runs ?? []);
+  // An API from before sites were noted one by one sends none
+  const siteProblems = status?.site_problems ?? [];
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
@@ -85,8 +84,20 @@ export const RunsPage = () => {
               .
             </p>
           )}
-          {/* An API from before sites were noted one by one sends none */}
-          {status?.site_problems?.length ? <SiteProblems problems={status.site_problems} /> : null}
+          {/* Up here, as the sections below start closed */}
+          {(stopped || siteProblems.length > 0) && (
+            <ul className="mt-2 space-y-1 text-sm">
+              {stopped && (
+                <Problem status={stopped.status} error={stopped.error}
+                  what={`The last sweep ${stopped.status === 'failed' ? 'failed' : 'stopped'} (${formatWhen(stopped.started_at)})`} />
+              )}
+              {/* Each goes once a sweep searches the site and finds it working */}
+              {siteProblems.map(({ site, status: siteStatus, error: siteError, since }) => (
+                <Problem key={site} status={siteStatus} error={siteError}
+                  what={`${site} ${siteErrorLook(siteStatus).inHeader} ${formatSince(since)}`} />
+              ))}
+            </ul>
+          )}
         </div>
         <button
           type="button"
@@ -112,13 +123,12 @@ export const RunsPage = () => {
 
       {engagement && <EngagementSection engagement={engagement} />}
 
-      <section className="mt-8" aria-labelledby="recent-sweeps">
-        <h2 id="recent-sweeps" className="text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-          Recent sweeps
-        </h2>
+      {/* Until a sweep has read the posts there's nothing to rank */}
+      {engagement?.checked_at && <TopPostsSection posts={engagement.top_posts} />}
 
+      <CollapsibleSection title="Recent sweeps">
         {runs === null && !error && (
-          <div className={`${card} mt-3 space-y-4 p-5`} aria-busy="true" aria-label="Loading">
+          <div className={`${card} space-y-4 p-5`} aria-busy="true" aria-label="Loading">
             {[0, 1, 2].map((row) => (
               <div key={row} className="h-5 animate-pulse rounded bg-gray-100 dark:bg-gray-800" />
             ))}
@@ -126,17 +136,17 @@ export const RunsPage = () => {
         )}
 
         {runs?.length === 0 && (
-          <p className={`${card} mt-3 px-4 py-6 text-center text-sm text-gray-600 dark:text-gray-400 sm:px-5`}>
+          <p className={`${card} px-4 py-6 text-center text-sm text-gray-600 dark:text-gray-400 sm:px-5`}>
             No sweeps yet. The first one starts with the API, then one {formatEvery(status?.schedule.interval_minutes ?? 90)}.
           </p>
         )}
 
         {runs && runs.length > 0 && (
-          <ul className={`${card} mt-3 divide-y divide-gray-200 dark:divide-gray-700`}>
+          <ul className={`${card} divide-y divide-gray-200 dark:divide-gray-700`}>
             {runs.map((run) => <RunItem key={run.id} run={run} />)}
           </ul>
         )}
-      </section>
+      </CollapsibleSection>
     </main>
   );
 };
